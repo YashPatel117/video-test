@@ -66,6 +66,8 @@ export const SceneSchema = z.object({
   role: z.enum(SCENE_ROLES),
   narration: z.string().min(1),
   onScreenText: z.string().optional(),
+  /** Set on the first scene of each chapter: its title. YouTube chapters are built from real timings at upload. */
+  chapter: z.string().max(60).optional(),
   visual: VisualSchema,
   /** How this scene ENTERS (transition from the previous scene). Ignored on the first scene. */
   transition: z.enum(TRANSITIONS).default('fade'),

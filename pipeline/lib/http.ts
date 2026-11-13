@@ -43,6 +43,25 @@ export async function getJson<T>(url: string, headers: Record<string, string> = 
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
+/** GET text (RSS / HTML) with timeout + retries on 429 / 5xx / network errors. */
+export async function getText(url: string, headers: Record<string, string> = {}, tries = 3): Promise<string> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      const res = await fetch(url, {headers: {'User-Agent': UA, ...headers}, signal: AbortSignal.timeout(30_000)});
+      const body = await res.text();
+      if (res.ok) return body;
+      lastErr = new HttpError(res.status, url, body);
+      if (res.status !== 429 && res.status < 500) throw lastErr;
+    } catch (e) {
+      if (e instanceof HttpError && e.status < 500 && e.status !== 429) throw e;
+      lastErr = e;
+    }
+    await sleep(1500 * attempt);
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
 /** Streams a URL to `dest` (atomic: temp file then rename). Returns bytes written. */
 export async function download(url: string, dest: string, tries = 3): Promise<number> {
   fs.mkdirSync(path.dirname(dest), {recursive: true});

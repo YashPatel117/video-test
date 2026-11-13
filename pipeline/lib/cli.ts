@@ -29,6 +29,16 @@ export function resolvePlanPath(args: Record<string, string | true>): string {
   throw new Error('Pass --plan <path/to/plan.json> or --date YYYY-MM-DD');
 }
 
+/** Today's date on this machine's clock, YYYY-MM-DD. */
+export const todayLocal = () => new Date().toLocaleDateString('en-CA');
+
+/** --date (validated) or today; plus its run dir. For stages that run before plan.json exists. */
+export function resolveRun(args: Record<string, string | true>): {date: string; runDir: string} {
+  const date = typeof args.date === 'string' ? args.date : todayLocal();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD (got "${date}")`);
+  return {date, runDir: path.join(ROOT, 'runs', date)};
+}
+
 export function createLogger(logFile: string) {
   fs.mkdirSync(path.dirname(logFile), {recursive: true});
   const write = (level: string, msg: string) => {

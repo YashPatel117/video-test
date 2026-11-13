@@ -1,0 +1,240 @@
+/**
+ * Stage 1 — topic. Gathers candidates from trend + news feeds, keeps on-niche
+ * ones, drops repeats of data/history.json, and picks one → runs/<date>/topic.json.
+ *
+ * Sources (no keys): Google Trends daily RSS (US, IN), NASA news RSS, ScienceDaily,
+ * Reddit top-of-day RSS for niche subs. Plus YouTube mostPopular (Science & Tech)
+ * when YT_API_KEY is set. Feeds are configured per niche in pipeline/niches.ts.
+ *
+ * The pick is made by `claude -p` (no tools) from the top candidates — it judges
+ * which story makes a strong, factual, evergreen-ish explainer. Falls back to the
+ * highest score (then an evergreen idea) if Claude is unavailable.
+ *
+ * Usage: npm run stage:topic -- [--date YYYY-MM-DD] [--topic "manual topic"] [--force] [--no-llm]
+ * Env:   CHANNEL_NICHE (default space-science), YT_API_KEY (optional), TOPIC_MODEL (default sonnet)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {extractJson, runClaude} from './lib/claude';
+import {createLogger, parseArgs, resolveRun} from './lib/cli';
+import {env} from './lib/env';
+import {fetchFeed} from './lib/feeds';
+import {findRepeat, recentRuns, similarity} from './lib/history';
+import {getJson} from './lib/http';
+import {keywordHits, nicheConfig, type NicheConfig} from './niches';
+
+export type Candidate = {
+  title: string;
+  summary: string;
+  source: string;
+  url: string;
+  date?: string;
+  score: number;
+  hits: string[];
+  /** Other sources that carry the same story. */
+  alsoIn?: string[];
+};
+
+export type TopicFile = {
+  date: string;
+  niche: string;
+  /** What the video is about (one line). */
+  topic: string;
+  /** The specific angle / question the video answers. */
+  angle: string;
+  why: string;
+  pickedBy: 'manual' | 'claude' | 'score' | 'evergreen';
+  source?: Candidate;
+  candidates: Candidate[];
+  errors: string[];
+};
+
+const DAY = 86_400_000;
+
+async function gatherFeeds(cfg: NicheConfig, log: (m: string) => void, errors: string[]): Promise<Candidate[]> {
+  const out: Candidate[] = [];
+  const results = await Promise.allSettled(cfg.feeds.map(async (f) => ({f, items: await fetchFeed(f.url)})));
+  results.forEach((r, i) => {
+    const f = cfg.feeds[i];
+    if (r.status === 'rejected') {
+      errors.push(`${f.id}: ${(r.reason as Error).message.slice(0, 160)}`);
+      return;
+    }
+    let kept = 0;
+    for (const it of r.value.items) {
+      // Google Trends items are bare search terms — the news headlines carry the story.
+      const news = it.extra['ht:news_item_title'] ?? [];
+      const text = `${it.title} ${news.join(' ')} ${f.niche ? it.summary : ''}`;
+      const hits = keywordHits(cfg, text);
+      if (!f.niche && hits.length === 0) continue;
+      if (it.date && Date.now() - it.date.getTime() > 7 * DAY) continue;
+      const ageDays = it.date ? (Date.now() - it.date.getTime()) / DAY : 3;
+      const traffic = Number((it.extra['ht:approx_traffic']?.[0] ?? '').replace(/[^0-9]/g, '')) || 0;
+      const score = f.weight * (1 + Math.min(hits.length, 4) * 0.25) * Math.max(0.4, 1 - ageDays / 7) + (traffic ? Math.log10(traffic) * 0.2 : 0);
+      out.push({
+        title: news.length ? `${it.title} — ${news[0]}` : it.title,
+        summary: (news.slice(1, 3).join(' · ') || it.summary).slice(0, 300),
+        source: f.id,
+        url: it.link,
+        date: it.date?.toISOString(),
+        score: Math.round(score * 100) / 100,
+        hits,
+      });
+      kept++;
+    }
+    log(`  ${f.id}: ${r.value.items.length} items, ${kept} on-niche`);
+  });
+  return out;
+}
+
+type YtList = {items?: {id: string; snippet: {title: string; description: string; channelTitle: string; publishedAt: string}}[]};
+
+async function gatherYouTube(cfg: NicheConfig, log: (m: string) => void, errors: string[]): Promise<Candidate[]> {
+  const key = env('YT_API_KEY');
+  if (!key) {
+    log('  youtube: skipped (set YT_API_KEY to include YouTube mostPopular)');
+    return [];
+  }
+  const out: Candidate[] = [];
+  for (const region of ['IN', 'US']) {
+    const url =
+      `https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&maxResults=50&regionCode=${region}` +
+      (cfg.youtubeCategory ? `&videoCategoryId=${cfg.youtubeCategory}` : '') +
+      `&key=${encodeURIComponent(key)}`;
+    try {
+      const {data} = await getJson<YtList>(url);
+      let kept = 0;
+      for (const v of data.items ?? []) {
+        const hits = keywordHits(cfg, `${v.snippet.title} ${v.snippet.description.slice(0, 300)}`);
+        if (!hits.length) continue;
+        out.push({
+          title: v.snippet.title,
+          summary: v.snippet.description.slice(0, 300),
+          source: `youtube:${region}`,
+          url: `https://www.youtube.com/watch?v=${v.id}`,
+          date: v.snippet.publishedAt,
+          score: 1.3 * (1 + Math.min(hits.length, 4) * 0.25),
+          hits,
+        });
+        kept++;
+      }
+      log(`  youtube:${region}: ${data.items?.length ?? 0} videos, ${kept} on-niche`);
+    } catch (e) {
+      errors.push(`youtube:${region}: ${(e as Error).message.slice(0, 160)}`);
+    }
+  }
+  return out;
+}
+
+/** Merge near-duplicate stories across sources (boosts the survivor). */
+function cluster(cands: Candidate[]): Candidate[] {
+  const sorted = [...cands].sort((a, b) => b.score - a.score);
+  const kept: Candidate[] = [];
+  for (const c of sorted) {
+    const same = kept.find((k) => similarity(k.title, c.title) >= 0.6);
+    if (!same) {
+      kept.push({...c});
+      continue;
+    }
+    if (same.source !== c.source && !(same.alsoIn ?? []).includes(c.source)) {
+      same.alsoIn = [...(same.alsoIn ?? []), c.source];
+      same.score = Math.round((same.score + c.score * 0.5) * 100) / 100;
+    }
+  }
+  return kept.sort((a, b) => b.score - a.score);
+}
+
+type Pick = {index: number; topic: string; angle: string; why: string};
+
+async function pickWithClaude(cfg: NicheConfig, niche: string, cands: Candidate[], date: string): Promise<Pick> {
+  const recent = recentRuns(15, date);
+  const list = cands
+    .map((c, i) => `${i}. [${c.source}${c.alsoIn ? ` +${c.alsoIn.length} more` : ''}] ${c.title}${c.summary ? `\n   ${c.summary}` : ''}`)
+    .join('\n');
+  const prompt = `You choose today's video topic for a faceless YouTube channel about ${cfg.label} (niche "${niche}").
+The video is a 6-10 minute narrated explainer plus 3-4 Shorts, made only from NASA / Wikimedia Commons footage, 3D renders and graphics.
+
+Pick the ONE candidate that makes the best video:
+- strong curiosity for a general audience (not only enthusiasts); a clear question the video can answer
+- enough solid, verifiable facts for ~1,200 words; avoid thin, speculative, personal, political or celebrity stories
+- visualizable with space agency footage / 3D (rockets, planets, telescopes, sky), not depending on one copyrighted photo
+- not a repeat of a recent video (below); a trending story is better only if the above still holds
+
+Recent videos (do not repeat these topics):
+${recent.length ? recent.map((r) => `- ${r.date}: ${r.title} (${r.topic})`).join('\n') : '- none yet'}
+
+Candidates:
+${list}
+
+Reply with ONLY a JSON object, no prose:
+{"index": <candidate number>, "topic": "<what the video is about, <= 90 chars>", "angle": "<the specific question/story the video answers, 1 sentence>", "why": "<1 sentence>"}`;
+  const res = await runClaude(prompt, {tools: [], model: env('TOPIC_MODEL') ?? 'sonnet', timeoutMs: 5 * 60_000});
+  const p = extractJson(res.text) as Partial<Pick>;
+  if (typeof p.index !== 'number' || !cands[p.index] || typeof p.topic !== 'string' || !p.topic.trim()) {
+    throw new Error(`unexpected pick: ${res.text.slice(0, 300)}`);
+  }
+  return {index: p.index, topic: p.topic.trim(), angle: String(p.angle ?? '').trim(), why: String(p.why ?? '').trim()};
+}
+
+async function main() {
+  const args = parseArgs();
+  const {date, runDir} = resolveRun(args);
+  const out = path.join(runDir, 'topic.json');
+  const log = createLogger(path.join(runDir, 'log.txt'));
+  const niche = env('CHANNEL_NICHE') ?? 'space-science';
+  const cfg = nicheConfig(niche);
+
+  if (fs.existsSync(out) && !args.force && typeof args.topic !== 'string') {
+    const t = JSON.parse(fs.readFileSync(out, 'utf8')) as TopicFile;
+    log.info(`topic: kept existing ${path.relative(process.cwd(), out)} → "${t.topic}" (--force to pick again)`);
+    return;
+  }
+
+  const base = {date, niche, candidates: [] as Candidate[], errors: [] as string[]};
+  let result: TopicFile | undefined;
+
+  if (typeof args.topic === 'string') {
+    result = {...base, topic: args.topic, angle: typeof args.angle === 'string' ? args.angle : '', why: 'set manually', pickedBy: 'manual'};
+  } else {
+    log.info(`topic: gathering candidates for "${niche}"`);
+    const raw = [...(await gatherFeeds(cfg, log.info, base.errors)), ...(await gatherYouTube(cfg, log.info, base.errors))];
+    for (const e of base.errors) log.warn(`topic source failed: ${e}`);
+    const fresh = cluster(raw).filter((c) => {
+      const rep = findRepeat(c.title);
+      return !rep || rep.date === date;
+    });
+    const top = fresh.slice(0, 30);
+    base.candidates = top;
+    log.info(`topic: ${raw.length} on-niche items → ${fresh.length} distinct new stories`);
+
+    if (top.length && !args['no-llm']) {
+      try {
+        const p = await pickWithClaude(cfg, niche, top, date);
+        result = {...base, topic: p.topic, angle: p.angle, why: p.why, pickedBy: 'claude', source: top[p.index]};
+      } catch (e) {
+        log.warn(`topic: Claude pick failed (${(e as Error).message.slice(0, 200)}); using top score`);
+      }
+    }
+    result ??= top.length
+      ? {...base, topic: top[0].title, angle: '', why: `highest score (${top[0].score})`, pickedBy: 'score', source: top[0]}
+      : (() => {
+          const idea = cfg.evergreen.find((t) => !findRepeat(t, 365)) ?? cfg.evergreen[0];
+          log.warn('topic: no usable candidates; using an evergreen idea');
+          return {...base, topic: idea, angle: '', why: 'no fresh candidates', pickedBy: 'evergreen' as const};
+        })();
+  }
+
+  const rep = findRepeat(`${result.topic} ${result.angle}`);
+  if (rep && rep.date !== date) log.warn(`topic: similar to ${rep.date} "${rep.title}"`);
+
+  fs.mkdirSync(runDir, {recursive: true});
+  fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
+  log.info(`topic: "${result.topic}" (${result.pickedBy}${result.source ? `, from ${result.source.source}` : ''})`);
+  if (result.angle) log.info(`  angle: ${result.angle}`);
+  log.info(`topic: wrote ${path.relative(process.cwd(), out)}`);
+}
+
+main().catch((e) => {
+  console.error(`topic failed: ${(e as Error).message}`);
+  process.exit(1);
+});

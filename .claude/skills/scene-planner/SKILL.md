@@ -28,8 +28,11 @@ You write the script and scene plan for one day's video.
    - numbers → `stat`; key statements → `text`
    Never more than 3 same-type scenes in a row. Add motion + transitions.
 5. Create 3–4 `shorts`: each a self-contained 30–60 s story with its own hook, built from scene ids (+ `extraNarration` if needed).
-6. Write title, description (with chapters), tags, thumbnail text + prompt, IG captions.
-7. Output **only valid JSON** matching the schema to `runs/<date>/plan.json`. No markdown fences.
+6. Mark chapter starts (`chapter` on the first scene of each section). Write title, description (no timestamps), tags, thumbnail text + prompt, IG captions.
+7. Output **only valid JSON** matching the schema. No markdown fences.
+   - Headless (`npm run stage:plan`, i.e. `pipeline/plan.ts`): reply with the JSON only — the stage validates it,
+     sends back any problems for a fix, and writes `runs/<date>/plan.json` itself.
+   - Interactive: write it to `runs/<date>/plan.json`, then run `npm run validate -- --date <date>`.
 
 ## Quality checklist (fix before output)
 - [ ] Hook works in 2 s for every short

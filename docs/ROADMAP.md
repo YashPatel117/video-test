@@ -32,17 +32,23 @@ Build in phases. Each phase must end with something that **actually runs** on th
 - `topic.ts`: gather candidates (YouTube Data API `videos.list chart=mostPopular` regionCode=IN/US, Google Trends, Reddit top for niche subs), filter by niche, dedupe vs `data/history.json`.
 - `plan.ts`: call `claude -p` headless with the `scene-planner` skill → `plan.json`, validate with zod, retry on invalid.
 - ✅ Done when: `npm run daily -- --skip-upload` creates a full video from nothing.
+- Status: done 2026-11-14 (first run 2026-11-13). Reddit uses RSS (JSON API blocked); YouTube candidates need `YT_API_KEY`.
 
 ## Phase 5 — Upload
 - YouTube: OAuth (desktop app flow, refresh token in `.env`), resumable `videos.insert`, privacyStatus=private, title/desc/tags from plan, thumbnail via `thumbnails.set`. Shorts = vertical ≤ 3 min with #Shorts.
 - Instagram: Business account + Meta app; upload MP4 to Cloudflare R2 → create REELS container with `video_url` → poll `status_code` until FINISHED → `media_publish`.
 - See `docs/UPLOADS.md`.
 - ✅ Done when: one run uploads long + shorts to YT (private) and reels to IG.
+- Status (2026-11-14): code done + dry-run/error paths tested; real upload pending credentials. IG publishing waits for
+  `npm run publish` (Reels can't be private). R2 only needed with Instagram Login (Facebook Login uploads directly).
+  YouTube verified live: upload private → `npm run publish` → public worked (no audit needed for this project).
 
 ## Phase 6 — Automation + QA
 - `qa.ts`: ffprobe checks (duration, resolution, audio present, no silence > 2s, no black frames).
 - Windows Task Scheduler task running `npm run daily` at a fixed time; notify on failure (e.g. email or desktop toast).
 - `data/history.json` + simple analytics pull later.
+- Status (2026-11-14): done. `stage:qa` (+ loudness mastering in render), `npm run schedule` (launchd on macOS /
+  Task Scheduler on Windows), lock file, desktop + ntfy/Discord notifications, retention of old runs.
 
 ## Phase 7 — Monitoring dashboard (local web UI)
 A local web app in `/dashboard` (React + Vite, plus a small Node/Express API that reads `runs/` and `data/`),

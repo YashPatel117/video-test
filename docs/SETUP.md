@@ -234,6 +234,22 @@ always describes what's done and what's next.
 ## 7. Command cheat sheet
 
 ```bash
+# full daily video from nothing (needs `claude` CLI logged in)
+npm run daily -- --skip-upload                    # today; add --date YYYY-MM-DD, --from <stage>, --fresh, --topic "..."
+npm run stage:topic -- --date YYYY-MM-DD [--force] [--topic "..."] [--no-llm]
+npm run stage:plan  -- --date YYYY-MM-DD [--force] [--attempts 3]
+
+# uploads / publishing (docs/UPLOADS.md)
+npm run auth:youtube                              # one-time YouTube login
+npm run check:youtube                             # which channel the credentials point to
+npm run stage:upload -- --date YYYY-MM-DD [--dry-run]   # private upload
+npm run publish -- --date YYYY-MM-DD              # after review: make public (+ Instagram Reels)
+
+# automation
+npm run stage:qa -- --date YYYY-MM-DD             # checks the rendered files → qa.json
+npm run schedule -- install --time 07:00          # daily run (macOS launchd / Windows Task Scheduler)
+npm run schedule -- status                        # or: remove
+
 # whole sample pipelines
 npm run render:sample            # offline placeholders
 npm run render:live              # live NASA/Commons assets

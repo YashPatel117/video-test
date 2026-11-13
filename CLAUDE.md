@@ -83,8 +83,70 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
-**Phase 3 (assets) — done, awaiting review (2026-11-13).** Phases 1–2 done. Next: Phase 4 (topic + plan generation).
-Remaining after that: 5 (upload), 6 (automation + QA), 7 (dashboard), 8 (learning loop).
+**Phase 6 (automation + QA) — done, awaiting review (2026-11-14).** Phases 1–5 done (Instagram skipped for now:
+no Business/Creator account). Next: Phase 7 (dashboard), then 8 (learning loop).
+
+Phase 6:
+- `daily` order: topic → plan → assets → voice → captions → music → render → **qa** → upload. Lock file
+  `runs/.daily.lock` (pid) prevents overlapping runs; history is recorded right after render; on failure / success a
+  notification (`lib/notify.ts`: macOS osascript, Windows PowerShell toast, Linux notify-send, plus `NOTIFY_URL`
+  ntfy.sh or Discord webhook); housekeeping `lib/retention.ts` strips media from runs older than `KEEP_RUNS_DAYS`
+  (14) and prunes `cache/` (21 days).
+- `stage:qa` (`pipeline/qa.ts` + `lib/media.ts`): ffprobe streams/resolution/fps/duration + one ffmpeg pass
+  (blackdetect ≥ 1 s, silencedetect > 2 s at -45 dB, ebur128 loudness + true peak), thumbnail ≤ 2 MB, captions
+  match, missing assets → `qa.json`. Errors stop the run before upload. ~18 s for a full run.
+- `stage:render` masters audio: two-pass `loudnorm` to -14 LUFS / -1.5 dBTP, video stream copied (~4 s/short).
+  Renders before 2026-11-14 are -16.8 LUFS with peaks near 0 dBFS (QA warns).
+- `npm run schedule -- install --time HH:MM [--args "..."] | status | remove` (`pipeline/tools/schedule.ts`):
+  macOS launchd agent `com.autovideochannel.daily` (missed runs start after wake; tested install/remove), Windows
+  Task Scheduler via Register-ScheduledTask -StartWhenAvailable (written, untested — no Windows here). Job PATH =
+  node + ffmpeg + claude dirs found at install. **claude needs USER/LOGNAME in the env to find its login**
+  (otherwise "Not logged in") — the plist sets them. Log: `runs/scheduler.log`.
+
+YouTube upload verified live (2026-11-14): 2026-11-13 run uploaded private (long + thumbnail + 3 shorts) to channel
+"Yash Patel", then `npm run publish` made all 4 public (read back: public + processed). This project is NOT
+private-locked. `npm run check:youtube` checks credentials.
+
+Phase 5:
+- `stage:upload` (`pipeline/upload.ts`): YouTube long + thumbnail + shorts, **private**; Instagram waits.
+  `npm run publish -- --date D` (= `--approve`): publishes IG Reels + sets YouTube to `--yt-privacy` (public).
+  `--dry-run` prints all metadata; `--only youtube|instagram`; results/idempotency in `runs/<date>/upload.json`.
+  `daily` runs it unless `--skip-upload`; platforms without credentials are skipped (exit 0).
+- `lib/youtube.ts`: plain fetch, OAuth refresh, resumable `videos.insert` (resumes via `Content-Range: bytes */N`
+  → 308 Range), `thumbnails.set`, `setPrivacy` (reads status, sends writable fields only). Scopes: `youtube` +
+  `yt-analytics.readonly` (Phase 7/8). `npm run auth:youtube` = loopback OAuth + PKCE, writes `YT_REFRESH_TOKEN`
+  to `.env` via `lib/envfile.ts` (never printed). Unaudited projects → uploads locked private (needs API audit).
+- `lib/instagram.ts`: `IG_GRAPH_HOST=graph.facebook.com` (default; Facebook Login for Business) uploads the file
+  directly (`upload_type=resumable` → rupload.facebook.com, no R2). `graph.instagram.com` (Instagram Login) →
+  `lib/r2.ts` puts the MP4 in R2 and passes a 1-h presigned URL, deleted after publish; IG token auto-refreshed.
+  Polls `status_code` every 20 s (≤ 10 min), `media_publish`, then reads `permalink`.
+- `lib/metadata.ts`: YouTube description = planner text + chapters from real timings (scene `chapter` field, new in
+  the schema; plans without it get none) + AI note + credits (trimmed to 5,000 bytes, `<>` removed), tags ≤ 500
+  chars, category 28, `containsSyntheticMedia` if any AI asset. Shorts: `#Shorts`, link to the long video.
+  Reels caption ≤ 2,200 chars / 30 hashtags.
+- `stage:render` now also writes `out/thumbnail.jpg` (Remotion `Thumbnail` still, 1280x720, background = ffmpeg
+  still of the first hook/intro asset; `--only thumbnail`).
+
+Phase 4 (needs the `claude` CLI logged in; no other keys):
+- `npm run daily -- [--date D] --skip-upload [--from <stage>] [--fresh] [--topic "..."]` runs
+  topic → plan → assets → voice → captions → music → render (each stage = its own process, same scripts as `stage:*`),
+  then records the run in `data/history.json`. Resume a failed run with `--from <stage>`. First real run
+  (2026-11-13, "Earth May Have Made Its Own Oceans"): 38 min on an M-series Mac CPU (plan 6 min, assets 6, voice 2,
+  captions 1, music 1.5, render 22) → 6.5 min long video + 3 shorts (43–48 s).
+- `stage:topic` (`pipeline/topic.ts`, sources in `pipeline/niches.ts`): Google Trends daily RSS (US, IN; only
+  on-niche items survive the keyword filter), NASA RSS, ScienceDaily space RSS, Reddit top-of-day RSS
+  (one multi-sub request — `.json` returns 403 and separate requests hit 429), YouTube `mostPopular` cat. 28 if
+  `YT_API_KEY` is set. Near-duplicates clustered, repeats of history (120 days) dropped, then `claude -p`
+  (`TOPIC_MODEL`, default sonnet, no tools) picks topic + angle; falls back to top score, then an evergreen list.
+  `--topic "..."` sets it manually. Output `topic.json` (chosen + candidates + source errors).
+- `stage:plan` (`pipeline/plan.ts`): prompt = scene-planner skill + SCENE_SCHEMA + CONTENT_RULES + topic + last 10
+  runs (+ `data/insights.md` if present) → `claude -p` (tools: WebSearch, WebFetch, Read; `PLANNER_MODEL`,
+  `PLANNER_EFFORT`) replies with JSON only. zod + `planProblems()` (25–60 scenes, 950–1600 words, shorts 30–60 s
+  estimated, known Kokoro voices, bar3d label lengths, stat params, …) → problems are sent back by resuming the same
+  session (`--attempts`, default 3). Prompt and every reply kept in `runs/<date>/planner/`.
+- `lib/claude.ts` runs `claude -p --output-format json` (prompt on stdin; Windows goes through a shell for
+  claude.cmd). Each call carries ~49k tokens of Claude Code context; one plan ≈ $3.4 at API list price, covered by a
+  Claude subscription login.
 
 Works today (no API keys needed):
 - `npm run render:sample` → placeholders → voice → captions → music → render: `samples/out/long.mp4` (1920x1080)
@@ -132,7 +194,13 @@ Key implementation facts:
 - In Three.js templates never `useMemo` on arrays rebuilt per render (textures were recreated every frame → missing labels).
 - Render warns if a short is outside 30-60 s or the long video outside 6-10 min.
 
+- `onScreenText` emphasis `*word*` works in headlines (also inside quotes/punctuation) and in lower thirds.
+- `render --frames` writes to the normal `out/` files — don't use it on a run whose videos you want to keep.
+
 Known gaps / TODO:
+- Topic: Reddit RSS rate-limits quickly (429) — it is optional; Google Trends rarely has space items.
+- Some stock picks are still loosely related (e.g. recovery divers for "scientists", the VAB for a number) —
+  a semantic image check (CLIP) or stricter planner queries would help.
 - Synthesized music is a simple ambient pad — drop real copyright-safe tracks into `assets/music/<mood>/` (ambient,
   epic, upbeat, mysterious) from YouTube Audio Library / Pixabay Music for better quality; they are picked automatically.
 - `sfx` field is not rendered yet. `three/model` GLTF loading untested (no sample model).

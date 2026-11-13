@@ -1,1 +1,21 @@
-{ "runs": [] }
+{
+  "runs": [
+    {
+      "date": "2026-11-13",
+      "topic": "Where did Earth's water come from? New evidence it formed in the fiery young planet",
+      "title": "Earth May Have Made Its Own Oceans. Here's the New Evidence",
+      "format": "comparison",
+      "palette": "ocean",
+      "captionStyle": "box",
+      "musicMood": "mysterious",
+      "voiceId": "bf_emma",
+      "hook": "Earth is covered in water, yet it formed in the hottest, driest part of the young solar system. So where did the oceans come from?",
+      "shorts": [
+        "A Comet Broke a Famous Theory About Our Oceans",
+        "Earth May Have Brewed Its Own Oceans",
+        "Could Every Rocky Planet Make Its Own Water?"
+      ],
+      "source": "https://www.sciencedaily.com/releases/2026/11/261110042549.htm"
+    }
+  ]
+}

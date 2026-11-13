@@ -11,16 +11,38 @@
  *   --out <dir>          output dir (default: <planDir>/out)
  * Merges stage outputs from the run dir: audio/voice.json (narration + real durations),
  * audio/music.json (music bed) and captions.json (word timings). All optional.
- *   --only long|shorts|<shortId>   render a subset
+ *   --only long|shorts|thumbnail|<shortId>   render a subset (thumbnail.jpg is rendered with every full render)
  *   --frames 0-89        render a frame range only (quick checks)
+ *   --no-loudnorm        skip the -14 LUFS / -1.5 dBTP audio mastering pass
  *   --concurrency <n|%>  parallel browser tabs (default: env RENDER_CONCURRENCY or Remotion's default)
  */
 import {bundle} from '@remotion/bundler';
-import {renderMedia, selectComposition, type ChromiumOptions} from '@remotion/renderer';
+import {renderMedia, renderStill, selectComposition, type ChromiumOptions} from '@remotion/renderer';
+import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT, createLogger, parseArgs, referencedFiles, resolvePlanPath} from './lib/cli';
+import {normalizeLoudness} from './lib/media';
 import {loadForRender, stagePublicDir} from './lib/run';
+import type {Plan} from './schema';
+
+/**
+ * Background for the thumbnail: a still of the first hook/intro asset (images preferred),
+ * written to <runDir>/assets/thumb-bg.jpg with ffmpeg. Returns its run-relative path.
+ */
+function thumbnailBackground(plan: Plan, runDir: string): string | undefined {
+  const visualScenes = plan.scenes.filter((s) => s.visual.src && ['stock_image', 'ai_image', 'stock_video'].includes(s.visual.type));
+  const early = (s: (typeof visualScenes)[number]) => (['hook', 'intro'].includes(s.role) ? 0 : 1);
+  const isImg = (s: (typeof visualScenes)[number]) => (s.visual.type === 'stock_video' ? 1 : 0);
+  const pick = [...visualScenes].sort((a, b) => early(a) - early(b) || isImg(a) - isImg(b))[0];
+  if (!pick?.visual.src) return undefined;
+  const rel = 'assets/thumb-bg.jpg';
+  // Seek only in videos: `-ss` on a single image yields zero frames (and exit code 0).
+  const seek = pick.visual.type === 'stock_video' ? ['-ss', String((pick.visual.startSec ?? 0) + 1)] : [];
+  fs.rmSync(path.join(runDir, rel), {force: true});
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...seek, '-i', path.join(runDir, pick.visual.src), '-frames:v', '1', '-update', '1', '-vf', 'scale=1920:-2', '-q:v', '2', path.join(runDir, rel)]);
+  return r.status === 0 && fs.existsSync(path.join(runDir, rel)) ? rel : undefined;
+}
 
 type Job = {compositionId: 'LongVideo' | 'Short'; shortId?: string; output: string};
 
@@ -39,15 +61,17 @@ async function main() {
   log.info(`voice: ${voiced}/${plan.scenes.length} scenes have narration audio${voiced ? '' : ' (silent render, estimated timings)'}`);
   log.info(plan.music.src ? `music: ${plan.music.src}` : 'music: none (run stage:music)');
   log.info(captions ? `captions: ${Object.keys(captions).length} segments from captions.json` : 'captions: none found, using estimated word timings');
-  const publicDir = stagePublicDir(planDir, referencedFiles(plan));
-
   const only = typeof args.only === 'string' ? args.only : undefined;
+  const wantThumb = !only || only === 'thumbnail';
+  const thumbBg = wantThumb ? thumbnailBackground(plan, planDir) : undefined;
+  const publicDir = stagePublicDir(planDir, [...referencedFiles(plan), ...(thumbBg ? [thumbBg] : [])]);
+
   const jobs: Job[] = [];
   if (!only || only === 'long') jobs.push({compositionId: 'LongVideo', output: path.join(outDir, 'long.mp4')});
   for (const sh of plan.shorts) {
     if (!only || only === 'shorts' || only === sh.id) jobs.push({compositionId: 'Short', shortId: sh.id, output: path.join(outDir, `short-${sh.id}.mp4`)});
   }
-  if (!jobs.length) throw new Error(`--only ${only} matched nothing`);
+  if (!jobs.length && !wantThumb) throw new Error(`--only ${only} matched nothing`);
   fs.mkdirSync(outDir, {recursive: true});
 
   const t0 = Date.now();
@@ -107,6 +131,18 @@ async function main() {
       },
     });
     log.info(`${label}: wrote ${path.relative(ROOT, job.output)} in ${((Date.now() - started) / 1000).toFixed(0)}s`);
+    // Platforms normalize playback to about -14 LUFS (and only turn loud videos down), so master to that.
+    if (!frameRange && !args['no-loudnorm']) {
+      const ln = await normalizeLoudness(job.output);
+      log.info(`${label}: loudness ${ln.inputI.toFixed(1)} → ${ln.outputI?.toFixed(1) ?? '?'} LUFS (true peak ≤ -1.5 dBTP)`);
+    }
+  }
+  if (wantThumb && !frameRange) {
+    const inputProps = {plan, bgSrc: thumbBg, brandName};
+    const composition = await selectComposition({serveUrl, id: 'Thumbnail', inputProps, chromiumOptions});
+    const output = path.join(outDir, 'thumbnail.jpg');
+    await renderStill({composition, serveUrl, output, inputProps, chromiumOptions, imageFormat: 'jpeg', jpegQuality: 90, overwrite: true});
+    log.info(`thumbnail: wrote ${path.relative(ROOT, output)}${thumbBg ? '' : ' (no image asset — backdrop only)'}`);
   }
   log.info(`render done in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 }
