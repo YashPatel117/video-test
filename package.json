@@ -29,7 +29,9 @@
     "publish": "tsx pipeline/upload.ts --approve",
     "auth:youtube": "tsx pipeline/tools/youtube-auth.ts",
     "check:youtube": "tsx pipeline/tools/youtube-check.ts",
-    "schedule": "tsx pipeline/tools/schedule.ts"
+    "schedule": "tsx pipeline/tools/schedule.ts",
+    "dashboard": "tsx dashboard/server.ts",
+    "dashboard:dev": "tsx dashboard/server.ts --dev"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1158.0",
@@ -40,6 +42,7 @@
     "@remotion/cli": "4.0.543",
     "@remotion/google-fonts": "4.0.543",
     "@remotion/media": "4.0.543",
+    "@remotion/player": "4.0.543",
     "@remotion/renderer": "4.0.543",
     "@remotion/three": "4.0.543",
     "@remotion/transitions": "4.0.543",
@@ -52,7 +55,9 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
+    "esbuild": "0.28.1",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }

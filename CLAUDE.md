@@ -83,8 +83,30 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
-**Phase 6 (automation + QA) — done, awaiting review (2026-11-14).** Phases 1–5 done (Instagram skipped for now:
-no Business/Creator account). Next: Phase 7 (dashboard), then 8 (learning loop).
+**Phase 7 (dashboard) — done, awaiting review (2026-11-14).** Phases 1–6 done (Instagram skipped for now:
+no Business/Creator account). Daily run scheduled at 22:00 (launchd). Next: Phase 8 (learning loop).
+
+Phase 7 — "The Content Factory" (`npm run dashboard` → http://localhost:4000, `dashboard:dev` rebuilds on change):
+- `dashboard/server.ts`: plain node http on 127.0.0.1, esbuild bundles `dashboard/src` in memory (no Vite). SSE
+  `/api/events?date=` pushes the aggregated run state on every file change in `runs/<date>/` (fs.watch recursive)
+  + 3 s heartbeat. `/media/<date>/…` serves run files with Range. Actions (`POST /api/action`: run / resume /
+  stage / stop / publish) spawn the same scripts detached (`daily --from|--only`, `upload --approve`), output in
+  `runs/<date>/daily.out`. YouTube views via `videos.list statistics` (cached 10 min). Credentials shown yes/no only.
+- State files: `daily` writes `runs/<date>/status.json` (`lib/status.ts`; per-stage state/timings), render writes
+  `render-progress.json` (frames rendered/encoded per job, mastering). Runs without status.json are inferred from
+  their output files; a "running" stage whose process is gone shows failed/interrupted.
+- UI (`dashboard/src`): isometric factory SVG (`agents.ts` projection; rooms need gap ≈ 2×wall height or the next
+  row's walls hide the floor labels), one robot per stage (`Robot.tsx`: asleep / working / done / failed), live wall
+  screens per agent (`Screens.tsx`, foreignObject with iso matrices), conveyors that flow into the running stage,
+  packets on hand-off (+ "replay"), speech bubble = latest log line for that stage. Side: **Render monitor** — the
+  real compositions in `@remotion/player` (media via `window.remotion_staticBase = /media/<date>`), "follow" mode
+  seeks to the frame Chrome headless just rendered; also free play / final MP4. Agent panel with details + retry /
+  run-from-here / regenerate. Tabs: Review (all videos + approve & publish), History (runs + YouTube views).
+- Stop = SIGTERM to daily, which kills its stage's whole process tree (`lib/proc.ts` — Remotion's Chrome runs in its
+  own process group) and marks the stage "stopped by user"; the server tree-kills leftovers after 6 s.
+- render/preview now delete Remotion's ~230 MB temp bundle (it was leaking one per render into the OS temp dir).
+- Memory: a render + dashboard Player + extra Chrome pushed this 8-GB-class Mac to ~5 GB swap; disk free is only a
+  few GB, so keep an eye on it (swap lives on the same disk).
 
 Phase 6:
 - `daily` order: topic → plan → assets → voice → captions → music → render → **qa** → upload. Lock file

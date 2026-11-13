@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT, createLogger, parseArgs, referencedFiles, resolvePlanPath} from './lib/cli';
 import {normalizeLoudness} from './lib/media';
+import {writeRenderProgress, type RenderJobProgress} from './lib/status';
 import {loadForRender, stagePublicDir} from './lib/run';
 import type {Plan} from './schema';
 
@@ -89,6 +90,13 @@ async function main() {
       }
     },
   });
+  // Stopped from the dashboard / Ctrl-C: remove the temp bundle and exit (Remotion's handlers would keep running).
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(sig, () => {
+      fs.rmSync(serveUrl, {recursive: true, force: true});
+      process.exit(143);
+    });
+  }
   log.info(`bundled in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 
   // Three.js needs a real GL backend (remotion.config.ts is not read by SSR APIs).
@@ -98,8 +106,32 @@ async function main() {
   const frameRange = typeof args.frames === 'string' ? (args.frames.split('-').map(Number) as [number, number]) : undefined;
   const brandName = process.env.CHANNEL_NAME || 'Orbit Notes';
 
-  for (const job of jobs) {
+  // Live progress for the dashboard (runs/<date>/render-progress.json).
+  const progress: RenderJobProgress[] = jobs.map((j) => ({
+    label: j.shortId ? `short ${j.shortId}` : 'long video',
+    composition: j.compositionId,
+    shortId: j.shortId,
+    totalFrames: 0,
+    renderedFrames: 0,
+    encodedFrames: 0,
+    state: 'pending',
+  }));
+  if (wantThumb && !frameRange) progress.push({label: 'thumbnail', composition: 'Thumbnail', totalFrames: 1, renderedFrames: 0, encodedFrames: 0, state: 'pending'});
+  let lastWrite = 0;
+  const report = (current?: string, force = false) => {
+    if (!force && Date.now() - lastWrite < 400) return;
+    lastWrite = Date.now();
+    try {
+      writeRenderProgress(planDir, {updatedAt: '', current, jobs: progress});
+    } catch {
+      // progress is best-effort
+    }
+  };
+  report(undefined, true);
+
+  for (const [ji, job] of jobs.entries()) {
     const label = job.shortId ? `short ${job.shortId}` : 'long video';
+    const prog = progress[ji];
     const inputProps = {plan, captions, brandName, shortId: job.shortId};
     const composition = await selectComposition({serveUrl, id: job.compositionId, inputProps, chromiumOptions});
     log.info(`${label}: ${composition.width}x${composition.height}, ${(composition.durationInFrames / composition.fps).toFixed(1)}s (${composition.durationInFrames} frames)`);
@@ -107,6 +139,8 @@ async function main() {
     if (job.shortId && (sec < 30 || sec > 60)) log.warn(`${label} is ${sec.toFixed(1)}s (target 30-60s for Shorts/Reels)`);
     if (!job.shortId && voiced && (sec < 360 || sec > 600)) log.warn(`${label} is ${(sec / 60).toFixed(1)} min (target 6-10 min)`);
     const started = Date.now();
+    Object.assign(prog, {totalFrames: frameRange ? frameRange[1] - frameRange[0] + 1 : composition.durationInFrames, state: 'rendering', startedAt: new Date().toISOString()});
+    report(label, true);
     let lastLogged = -1;
     await renderMedia({
       composition,
@@ -122,7 +156,10 @@ async function main() {
       concurrency,
       frameRange,
       overwrite: true,
-      onProgress: ({progress}) => {
+      onProgress: ({progress, renderedFrames, encodedFrames}) => {
+        prog.renderedFrames = renderedFrames;
+        prog.encodedFrames = encodedFrames;
+        report(label);
         const pct = Math.floor(progress * 10) * 10;
         if (pct !== lastLogged) {
           lastLogged = pct;
@@ -133,17 +170,26 @@ async function main() {
     log.info(`${label}: wrote ${path.relative(ROOT, job.output)} in ${((Date.now() - started) / 1000).toFixed(0)}s`);
     // Platforms normalize playback to about -14 LUFS (and only turn loud videos down), so master to that.
     if (!frameRange && !args['no-loudnorm']) {
+      prog.state = 'mastering';
+      report(label, true);
       const ln = await normalizeLoudness(job.output);
       log.info(`${label}: loudness ${ln.inputI.toFixed(1)} → ${ln.outputI?.toFixed(1) ?? '?'} LUFS (true peak ≤ -1.5 dBTP)`);
     }
+    Object.assign(prog, {state: 'done', renderedFrames: prog.totalFrames, encodedFrames: prog.totalFrames, endedAt: new Date().toISOString()});
+    report(undefined, true);
   }
   if (wantThumb && !frameRange) {
     const inputProps = {plan, bgSrc: thumbBg, brandName};
     const composition = await selectComposition({serveUrl, id: 'Thumbnail', inputProps, chromiumOptions});
     const output = path.join(outDir, 'thumbnail.jpg');
     await renderStill({composition, serveUrl, output, inputProps, chromiumOptions, imageFormat: 'jpeg', jpegQuality: 90, overwrite: true});
+    const tp = progress[progress.length - 1];
+    Object.assign(tp, {state: 'done', renderedFrames: 1, encodedFrames: 1, startedAt: new Date().toISOString(), endedAt: new Date().toISOString()});
+    report(undefined, true);
     log.info(`thumbnail: wrote ${path.relative(ROOT, output)}${thumbBg ? '' : ' (no image asset — backdrop only)'}`);
   }
+  // bundle() writes ~230 MB to the OS temp dir and never removes it.
+  fs.rmSync(serveUrl, {recursive: true, force: true});
   log.info(`render done in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 }
 

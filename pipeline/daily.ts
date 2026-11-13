@@ -10,6 +10,8 @@
  * Usage: npm run daily -- [--date YYYY-MM-DD] [--skip-upload] [--from <stage>] [--fresh]
  *                         [--topic "manual topic"]
  *   --fresh   pick a new topic and write a new plan even if they exist for the date
+ *   --only <stage>   run just that stage (dashboard "retry"); no final notification / cleanup
+ * Live state for the dashboard: runs/<date>/status.json (lib/status.ts).
  */
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -19,31 +21,30 @@ import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
 import {recordRun} from './lib/history';
 import {notify} from './lib/notify';
+import {alive, killTree} from './lib/proc';
 import {pruneRuns} from './lib/retention';
+import {STAGES, updateStatus, type StageName} from './lib/status';
 import type {TopicFile} from './topic';
 
-const STAGES = ['topic', 'plan', 'assets', 'voice', 'captions', 'music', 'render', 'qa', 'upload'] as const;
-type Stage = (typeof STAGES)[number];
+type Stage = StageName;
 
 const TSX_CLI = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const LOCK = path.join(ROOT, 'runs', '.daily.lock');
 
+let currentChild: number | undefined;
+let stopping = false;
+
 function runStage(script: string, args: string[]): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [TSX_CLI, path.join('pipeline', script), ...args], {cwd: ROOT, stdio: 'inherit'});
+    currentChild = child.pid;
     child.on('error', reject);
-    child.on('close', (c) => resolve(c ?? 1));
+    child.on('close', (c) => {
+      currentChild = undefined;
+      resolve(c ?? 1);
+    });
   });
 }
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 function acquireLock(date: string) {
   if (fs.existsSync(LOCK)) {
@@ -79,12 +80,43 @@ async function main() {
   if (!STAGES.includes(from)) throw new Error(`--from must be one of ${STAGES.join(', ')}`);
   acquireLock(date);
 
-  const t0 = Date.now();
-  log.info(`daily: ${date} (from ${from}${args['skip-upload'] ? ', skip upload' : ''}) pid ${process.pid}`);
+  const only = typeof args.only === 'string' ? (args.only as Stage) : undefined;
+  if (only && !STAGES.includes(only)) throw new Error(`--only must be one of ${STAGES.join(', ')}`);
+  const todo = only ? [only] : STAGES.slice(STAGES.indexOf(from));
 
-  for (const stage of STAGES.slice(STAGES.indexOf(from))) {
+  const t0 = Date.now();
+  log.info(`daily: ${date} (${only ? `only ${only}` : `from ${from}`}${args['skip-upload'] ? ', skip upload' : ''}) pid ${process.pid}`);
+  const now = () => new Date().toISOString();
+  updateStatus(runDir, date, (s) => {
+    Object.assign(s, {state: 'running', pid: process.pid, startedAt: now(), endedAt: undefined, current: undefined});
+    for (const st of todo) s.stages[st] = {state: 'pending'};
+  });
+  process.on('exit', (code) => {
+    if (code !== 0)
+      updateStatus(runDir, date, (s) => {
+        s.state = 'failed';
+        s.endedAt = now();
+      });
+  });
+  // Stop (dashboard button / Ctrl-C): take the running stage and everything it started down too.
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(sig, async () => {
+      if (stopping) return;
+      stopping = true;
+      log.warn(`daily: ${sig} — stopping`);
+      if (currentChild) await killTree(currentChild);
+      updateStatus(runDir, date, (s) => {
+        const st = s.current && s.stages[s.current];
+        if (st && st.state === 'running') Object.assign(st, {state: 'failed', endedAt: now(), error: 'stopped by user'});
+      });
+      process.exit(143);
+    });
+  }
+
+  for (const stage of todo) {
     if (stage === 'upload' && args['skip-upload']) {
       log.info('daily: upload skipped (--skip-upload)');
+      updateStatus(runDir, date, (s) => void (s.stages.upload = {state: 'skipped'}));
       continue;
     }
     const extra: string[] = [];
@@ -92,7 +124,17 @@ async function main() {
     if (stage === 'topic' && typeof args.topic === 'string') extra.push('--topic', args.topic);
     const s0 = Date.now();
     log.info(`daily: ── ${stage} ──`);
+    updateStatus(runDir, date, (s) => {
+      s.current = stage;
+      s.stages[stage] = {state: 'running', startedAt: now()};
+    });
     const code = await runStage(`${stage}.ts`, ['--date', date, ...extra]);
+    if (stopping) await new Promise(() => undefined); // the signal handler finishes up and exits
+    updateStatus(runDir, date, (s) => {
+      const st = s.stages[stage]!;
+      Object.assign(st, {state: code === 0 ? 'done' : 'failed', endedAt: now(), durationMs: Date.now() - s0});
+      if (code !== 0) st.error = `exit ${code} — see log`;
+    });
     if (code !== 0) {
       const resume = `npm run daily -- --date ${date} --from ${stage}`;
       log.error(`daily: stage "${stage}" failed (exit ${code}). Fix it, then resume: ${resume}`);
@@ -106,6 +148,11 @@ async function main() {
       log.info('daily: recorded in data/history.json');
     }
   }
+
+  updateStatus(runDir, date, (s) => {
+    Object.assign(s, {state: 'done', endedAt: now(), current: undefined});
+  });
+  if (only) return;
 
   const {plan} = loadPlan(path.join(runDir, 'plan.json'));
   const upload = fs.existsSync(path.join(runDir, 'upload.json'))

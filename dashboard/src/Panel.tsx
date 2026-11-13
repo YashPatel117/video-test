@@ -1,0 +1,269 @@
+import React from 'react';
+import {AGENTS} from './agents';
+import {media, mmss, type RunState, type Stage} from './api';
+
+const fmtDur = (ms?: number) => (ms === undefined ? '—' : ms > 90_000 ? `${(ms / 60_000).toFixed(1)} min` : `${Math.round(ms / 1000)} s`);
+
+function Body({stage, s}: {stage: Stage; s: RunState}) {
+  switch (stage) {
+    case 'topic':
+      return s.topic ? (
+        <>
+          <div className="kv">
+            <b>topic</b>
+            <span>{s.topic.topic}</span>
+            <b>angle</b>
+            <span>{s.topic.angle || '—'}</span>
+            <b>why</b>
+            <span>{s.topic.why}</span>
+            <b>picked by</b>
+            <span>{s.topic.pickedBy}</span>
+            {s.topic.source && (
+              <>
+                <b>source</b>
+                <a href={s.topic.source.url} target="_blank" rel="noreferrer">
+                  {s.topic.source.source}
+                </a>
+              </>
+            )}
+          </div>
+          <h3 style={{marginTop: 14}}>Candidates</h3>
+          <div className="list">
+            {s.topic.candidates.map((c, i) => (
+              <div key={i} className={`it ${s.topic?.source?.title === c.title ? 'pick' : ''}`}>
+                {c.title}
+                <small>
+                  {c.source} · score {c.score}
+                </small>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="muted">No topic yet.</p>
+      );
+    case 'plan':
+      return s.plan && !s.plan.error ? (
+        <>
+          <div className="kv">
+            <b>title</b>
+            <span>{s.plan.title}</span>
+            <b>format</b>
+            <span>{s.plan.format}</span>
+            <b>length</b>
+            <span>
+              {s.plan.words} words · {s.plan.sceneCount} scenes
+            </span>
+            <b>look</b>
+            <span>
+              {s.plan.palette} · voice {s.plan.voice} · {s.plan.mood} music
+            </span>
+            <b>visuals</b>
+            <span>
+              {Object.entries(s.plan.types)
+                .map(([k, v]) => `${k} ${v}`)
+                .join(' · ')}
+            </span>
+            <b>attempts</b>
+            <span>{s.plannerAttempts}</span>
+          </div>
+          <h3 style={{marginTop: 14}}>Shorts</h3>
+          <div className="list">
+            {s.plan.shorts.map((sh) => (
+              <div key={sh.id} className="it">
+                {sh.title}
+                <small>
+                  “{sh.hook}” · {sh.scenes} scenes
+                </small>
+              </div>
+            ))}
+          </div>
+          <h3 style={{marginTop: 14}}>Script</h3>
+          <div className="list">
+            {s.plan.scenes.map((sc) => (
+              <div key={sc.id} className="it">
+                {sc.chapter && <div style={{color: 'var(--accent)', fontSize: 11}}>§ {sc.chapter}</div>}
+                <span className="muted">
+                  {sc.id} · {sc.type}
+                </span>{' '}
+                {sc.narration}
+              </div>
+            ))}
+          </div>
+          {s.plan.sources.length > 0 && (
+            <>
+              <h3 style={{marginTop: 14}}>Sources</h3>
+              {s.plan.sources.map((u) => (
+                <div key={u} className="row" style={{fontSize: 11}}>
+                  {u.startsWith('http') ? (
+                    <a href={u} target="_blank" rel="noreferrer">
+                      {u}
+                    </a>
+                  ) : (
+                    u
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="muted">{s.plan?.error ?? 'No plan yet.'}</p>
+      );
+    case 'assets':
+      return s.assets ? (
+        <>
+          <p className="muted">
+            {s.assets.items.length} scenes resolved · {s.assets.missing.length} missing · {s.assets.credits} credit lines
+          </p>
+          <div className="thumbs">
+            {s.assets.items.map((a) => (
+              <figure key={a.scene}>
+                {a.kind === 'image' ? <img src={media(s.date, a.file)} loading="lazy" /> : <video src={media(s.date, a.file)} muted loop onMouseEnter={(e) => void e.currentTarget.play()} onMouseLeave={(e) => e.currentTarget.pause()} />}
+                <figcaption>
+                  {a.scene} · “{a.query}”
+                  <br />
+                  {a.author} / {a.provider}
+                  {a.ai ? ' · AI' : ''}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="muted">No assets yet.</p>
+      );
+    case 'voice':
+      return s.voice ? (
+        <>
+          <div className="kv">
+            <b>voice</b>
+            <span>
+              {s.voice.voiceId} @ {s.voice.speed}x
+            </span>
+            <b>lines</b>
+            <span>{s.voice.lines}</span>
+            <b>total</b>
+            <span>{mmss(s.voice.totalSec)}</span>
+          </div>
+          <h3 style={{marginTop: 14}}>Listen</h3>
+          <div className="list">
+            {(s.plan?.scenes ?? []).slice(0, 12).map((sc) => (
+              <div key={sc.id} className="it">
+                <small>{sc.id}</small>
+                <audio controls preload="none" src={media(s.date, `audio/${sc.id}.wav`)} style={{width: '100%', height: 28}} />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="muted">No narration yet.</p>
+      );
+    case 'captions':
+      return s.captions ? (
+        <>
+          <div className="stat">{(s.captions.avg * 100).toFixed(1)}%</div>
+          <p className="muted">average word match between script and what Whisper heard</p>
+          {s.captions.low.map((l) => (
+            <div key={l.key} className="qa-warn">
+              {l.key}: {(l.match * 100).toFixed(0)}%
+            </div>
+          ))}
+        </>
+      ) : (
+        <p className="muted">No captions yet.</p>
+      );
+    case 'music':
+      return s.music ? (
+        <>
+          <div className="kv">
+            <b>source</b>
+            <span>{s.music.source}</span>
+            <b>length</b>
+            <span>{mmss(s.music.durationSec)}</span>
+          </div>
+          <audio controls preload="none" src={media(s.date, s.music.file)} style={{width: '100%', marginTop: 10}} />
+        </>
+      ) : (
+        <p className="muted">No music yet.</p>
+      );
+    case 'render':
+      return <p className="muted">Live frames and progress are in the Render monitor. Outputs: {s.outputs.map((o) => o.name).join(', ') || 'none yet'}.</p>;
+    case 'qa':
+      return s.qa ? (
+        <table>
+          <tbody>
+            {Object.entries(s.qa.files).flatMap(([f, checks]) =>
+              checks
+                .filter((c) => c.level !== 'ok')
+                .map((c, i) => (
+                  <tr key={f + i}>
+                    <td>{f}</td>
+                    <td className={`qa-${c.level}`}>{c.level}</td>
+                    <td>
+                      {c.name}: {c.detail}
+                    </td>
+                  </tr>
+                )),
+            )}
+            <tr>
+              <td colSpan={3} className="muted">
+                {s.qa.errors} errors · {s.qa.warnings} warnings · everything else passed
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">Not inspected yet.</p>
+      );
+    case 'upload':
+      return (
+        <>
+          {Object.entries(s.upload?.youtube ?? {}).map(([k, v]) => (
+            <div key={k} className="kv" style={{marginBottom: 4}}>
+              <b>{k}</b>
+              <span>
+                <a href={v.url} target="_blank" rel="noreferrer">
+                  {v.url}
+                </a>{' '}
+                <span className={v.privacy === 'public' ? 'qa-ok' : 'qa-warn'}>{v.privacy}</span>
+              </span>
+            </div>
+          ))}
+          {!s.upload && <p className="muted">Not uploaded yet.</p>}
+          <p className="muted">Instagram: {Object.keys(s.upload?.instagram ?? {}).length ? 'published' : 'not configured / waiting'}</p>
+        </>
+      );
+  }
+}
+
+export const Panel: React.FC<{stage: Stage; s: RunState; onAction: (body: Record<string, unknown>) => void}> = ({stage, s, onAction}) => {
+  const a = AGENTS.find((x) => x.stage === stage)!;
+  const st = s.status.stages[stage];
+  const busy = Boolean(s.lock);
+  return (
+    <div className="card">
+      <h3>
+        Step {a.step} · {a.name} <span className="chip" style={{marginLeft: 'auto'}}>{st?.state ?? 'pending'}</span>
+      </h3>
+      <p className="muted" style={{marginTop: -4}}>
+        {a.role} · took {fmtDur(st?.durationMs)}
+      </p>
+      {s.activity[stage] && <p style={{fontSize: 11}}>› {s.activity[stage]}</p>}
+      <Body stage={stage} s={s} />
+      <div className="actions">
+        <button disabled={busy} onClick={() => onAction({action: 'stage', stage})} title="run only this stage again">
+          ↻ retry this stage
+        </button>
+        <button disabled={busy} onClick={() => onAction({action: 'resume', stage})} title="run this stage and everything after it">
+          ▶ run from here
+        </button>
+        {(stage === 'topic' || stage === 'plan') && (
+          <button disabled={busy} onClick={() => onAction({action: 'stage', stage, fresh: true})} title="ignore the existing output and generate a new one">
+            ✦ regenerate
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};

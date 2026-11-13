@@ -75,6 +75,8 @@ Backend rules:
 - Dashboard actions call the same `npm run stage:<name>` scripts — no duplicated pipeline logic.
 - Bind to localhost only.
 - ✅ Done when: I can watch a full daily run live, review and approve videos, and see views per video — all in the browser.
+- Status (2026-11-14): done as "The Content Factory" (isometric agents + live Remotion render monitor). Backend is plain
+  node http + esbuild (no Express/Vite). Not yet: analytics beyond views/likes, content calendar, settings editing.
 
 ## Phase 8 — Learning loop
 - Weekly job reads `data/analytics.json` and writes `data/insights.md` (which topics, hooks, formats, lengths,

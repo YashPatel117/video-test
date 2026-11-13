@@ -250,6 +250,9 @@ npm run stage:qa -- --date YYYY-MM-DD             # checks the rendered files â†
 npm run schedule -- install --time 07:00          # daily run (macOS launchd / Windows Task Scheduler)
 npm run schedule -- status                        # or: remove
 
+# dashboard
+npm run dashboard                                 # http://localhost:4000 â€” watch agents, live render, review, history
+
 # whole sample pipelines
 npm run render:sample            # offline placeholders
 npm run render:live              # live NASA/Commons assets
