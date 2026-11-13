@@ -1,0 +1,49 @@
+{
+  "name": "auto-video-channel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free, automated daily faceless video pipeline (Remotion + Three.js + local TTS/Whisper).",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "studio": "remotion studio remotion/src/index.ts --public-dir=samples/.render-public",
+    "render": "tsx pipeline/render.ts",
+    "render:live": "npm run stage:assets -- --plan samples/live/plan.json && npm run stage:voice -- --plan samples/live/plan.json && npm run stage:captions -- --plan samples/live/plan.json && npm run stage:music -- --plan samples/live/plan.json && tsx pipeline/render.ts --plan samples/live/plan.json",
+    "render:sample": "npm run samples:assets && npm run stage:voice -- --plan samples/plan.sample.json && npm run stage:captions -- --plan samples/plan.sample.json && npm run stage:music -- --plan samples/plan.sample.json && tsx pipeline/render.ts --plan samples/plan.sample.json",
+    "samples:assets": "tsx pipeline/tools/make-placeholders.ts",
+    "validate": "tsx pipeline/validate.ts",
+    "preview": "tsx pipeline/tools/preview-stills.ts",
+    "typecheck": "tsc --noEmit",
+    "stage:assets": "tsx pipeline/assets.ts",
+    "stage:voice": "tsx pipeline/voice.ts",
+    "stage:captions": "tsx pipeline/captions.ts",
+    "stage:music": "tsx pipeline/music.ts",
+    "stage:render": "tsx pipeline/render.ts",
+    "daily": "echo \"daily pipeline arrives in Phase 4\" && exit 1"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@remotion/bundler": "4.0.543",
+    "@remotion/captions": "4.0.543",
+    "@remotion/cli": "4.0.543",
+    "@remotion/google-fonts": "4.0.543",
+    "@remotion/media": "4.0.543",
+    "@remotion/renderer": "4.0.543",
+    "@remotion/three": "4.0.543",
+    "@remotion/transitions": "4.0.543",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.543",
+    "three": "0.187.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

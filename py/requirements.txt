@@ -1,0 +1,10 @@
+# Local, free speech stack (CPU is fine). Install into py/.venv:
+#   py -3.12 -m venv py/.venv
+#   py/.venv/Scripts/python -m pip install -r py/requirements.txt
+# First run downloads model weights from Hugging Face:
+#   Kokoro-82M (~330 MB, Apache-2.0) and faster-whisper base.en (~145 MB, MIT).
+kokoro==0.9.4
+misaki[en]==0.9.4
+soundfile
+faster-whisper==1.2.1
+opencv-python-headless>=4.10,<5  # face check for B-roll (Apache-2.0); v5 removed Haar cascades

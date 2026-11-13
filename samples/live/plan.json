@@ -1,0 +1,315 @@
+{
+  "date": "2026-11-13",
+  "niche": "space-science",
+  "topic": "Why Saturn's rings are disappearing",
+  "language": "en",
+  "format": "explainer",
+  "long": {
+    "title": "Saturn Is Losing Its Rings (And We Caught It Happening)",
+    "description": "Saturn's rings look permanent, but they are slowly raining down into the planet. Here is what NASA's Cassini spacecraft discovered, how fast the rings are disappearing, and why we may be living in a rare window to see them.\n\nLive asset test: same script as the sample, but every visual is fetched from Pexels/Pixabay by query.\n\nChapters\n0:00 The rings are vanishing\n0:10 What the rings are made of\n0:40 Cassini's grand finale\n0:55 Ring rain\n1:20 Edge-on in 2025\n\n#space #saturn #astronomy",
+    "tags": [
+      "saturn",
+      "saturn rings",
+      "ring rain",
+      "cassini",
+      "space facts",
+      "astronomy"
+    ],
+    "thumbnailText": "RINGS VANISHING",
+    "thumbnailPrompt": "cinematic close-up of Saturn with faint fading rings, dark starfield, rim light, ultra detailed, 16:9"
+  },
+  "voice": {
+    "engine": "kokoro",
+    "voiceId": "af_heart",
+    "speed": 1.0
+  },
+  "music": {
+    "mood": "mysterious",
+    "volume": 0.12
+  },
+  "style": {
+    "palette": "nebula",
+    "captionStyle": "pop"
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "role": "hook",
+      "narration": "Saturn's rings are vanishing. Not in a movie. Right now, a little more every single day.",
+      "visual": {
+        "type": "three",
+        "template": "planet",
+        "params": {
+          "rings": true,
+          "ringFade": true,
+          "tilt": 22
+        },
+        "motion": "none"
+      },
+      "transition": "cut"
+    },
+    {
+      "id": "s2",
+      "role": "intro",
+      "narration": "The most famous rings in the solar system have an expiry date.",
+      "onScreenText": "Saturn's rings have an *expiry* *date*",
+      "visual": {
+        "type": "text",
+        "motion": "none"
+      },
+      "transition": "zoom",
+      "sfx": "whoosh"
+    },
+    {
+      "id": "s3",
+      "role": "point",
+      "narration": "To understand why, we first need to look at what the rings actually are.",
+      "onScreenText": "What are the rings?",
+      "visual": {
+        "type": "stock_video",
+        "query": "Saturn rings Cassini",
+        "motion": "zoom_in"
+      },
+      "transition": "fade"
+    },
+    {
+      "id": "s4",
+      "role": "stat",
+      "narration": "From edge to edge, the main rings stretch about two hundred and seventy thousand kilometres. That is most of the way from Earth to the Moon.",
+      "visual": {
+        "type": "stat",
+        "params": {
+          "value": 270000,
+          "suffix": " km",
+          "label": "Width of Saturn's main rings",
+          "bars": [
+            {
+              "label": "Earth to Moon",
+              "value": 384400
+            },
+            {
+              "label": "Saturn's main rings",
+              "value": 270000,
+              "highlight": true
+            }
+          ]
+        },
+        "motion": "none"
+      },
+      "transition": "slide"
+    },
+    {
+      "id": "s5",
+      "role": "point",
+      "narration": "But they are astonishingly thin. In many places, only about ten metres thick.",
+      "onScreenText": "Often just ~10 m thick",
+      "visual": {
+        "type": "ai_image",
+        "prompt": "edge-on view of a vast thin icy ring plane stretching to the horizon, sunlit, cinematic, 35mm, 16:9",
+        "motion": "parallax",
+        "query": "frozen ice crystals"
+      },
+      "transition": "whip"
+    },
+    {
+      "id": "s6",
+      "role": "point",
+      "narration": "And they are made almost entirely of water ice, from tiny grains to chunks as big as a house.",
+      "onScreenText": "Mostly water ice",
+      "visual": {
+        "type": "stock_image",
+        "query": "ice crystals macro",
+        "motion": "pan_right"
+      },
+      "transition": "fade"
+    },
+    {
+      "id": "s7",
+      "role": "point",
+      "narration": "Countless icy pieces circle Saturn together, like a flattened, frozen galaxy.",
+      "visual": {
+        "type": "three",
+        "template": "particles",
+        "params": {
+          "count": 30000,
+          "arms": 4
+        },
+        "motion": "none"
+      },
+      "transition": "zoom"
+    },
+    {
+      "id": "s8",
+      "role": "story",
+      "narration": "Then, in 2017, a spacecraft called Cassini tried something no probe had done before.",
+      "onScreenText": "Then came *Cassini*",
+      "visual": {
+        "type": "text",
+        "motion": "none"
+      },
+      "transition": "fade"
+    },
+    {
+      "id": "s9",
+      "role": "story",
+      "narration": "It dived through the gap between Saturn and its rings twenty-two times, before plunging into the planet itself.",
+      "onScreenText": "22 dives through the gap",
+      "visual": {
+        "type": "three",
+        "template": "camera_flythrough",
+        "params": {
+          "speed": 10
+        },
+        "motion": "none"
+      },
+      "transition": "whip",
+      "sfx": "whoosh"
+    },
+    {
+      "id": "s10",
+      "role": "point",
+      "narration": "What it found was surprising. Ring material is constantly falling into Saturn, pulled down by gravity and the planet's magnetic field.",
+      "onScreenText": "\"Ring rain\"",
+      "visual": {
+        "type": "stock_video",
+        "query": "Saturn ring rain",
+        "motion": "zoom_out"
+      },
+      "transition": "fade"
+    },
+    {
+      "id": "s11",
+      "role": "stat",
+      "narration": "Scientists estimate the rings lose enough ice to fill an Olympic swimming pool every half hour.",
+      "visual": {
+        "type": "stat",
+        "params": {
+          "value": 30,
+          "suffix": " min",
+          "label": "to lose an Olympic pool's worth of ice",
+          "context": "NASA / O'Donoghue et al., 2018"
+        },
+        "motion": "none"
+      },
+      "transition": "slide"
+    },
+    {
+      "id": "s12",
+      "role": "stat",
+      "narration": "At that rate, ring rain alone could erase them in about three hundred million years. Cassini's measurements hint it could be faster, under one hundred million.",
+      "onScreenText": "Time left (million years)",
+      "visual": {
+        "type": "three",
+        "template": "bar3d",
+        "params": {
+          "values": [
+            300,
+            100
+          ],
+          "labels": [
+            "Ring rain",
+            "Cassini"
+          ],
+          "unit": " My",
+          "highlight": 1
+        },
+        "motion": "none"
+      },
+      "transition": "zoom"
+    },
+    {
+      "id": "s13",
+      "role": "point",
+      "narration": "On a cosmic clock, that is a blink. It also suggests the rings may be young, possibly formed long after Saturn itself. Scientists are still debating that part.",
+      "onScreenText": "Young rings? Still debated",
+      "visual": {
+        "type": "ai_image",
+        "prompt": "dawn over a gas giant horizon seen from a moon, thin bright ring arc, cinematic, 16:9",
+        "motion": "zoom_out",
+        "query": "Saturn rings sunlight"
+      },
+      "transition": "fade"
+    },
+    {
+      "id": "s14",
+      "role": "point",
+      "narration": "Which makes us lucky. We might be living in a brief window when Saturn wears its rings at all.",
+      "onScreenText": "We live in a lucky *window*",
+      "visual": {
+        "type": "text",
+        "motion": "none"
+      },
+      "transition": "slide"
+    },
+    {
+      "id": "s15",
+      "role": "point",
+      "narration": "There is also a shorter disappearing act. Every thirteen to fifteen years, the rings turn edge-on to Earth and almost vanish from view. The last time was in March 2025.",
+      "onScreenText": "Edge-on: March 2025",
+      "visual": {
+        "type": "three",
+        "template": "planet",
+        "params": {
+          "rings": true,
+          "tilt": 3
+        },
+        "motion": "none"
+      },
+      "transition": "zoom"
+    },
+    {
+      "id": "s16",
+      "role": "cta",
+      "narration": "The universe is still changing, even while we watch. Follow for more strange facts about our solar system.",
+      "onScreenText": "The universe is *still* *changing*",
+      "visual": {
+        "type": "text",
+        "motion": "none"
+      },
+      "transition": "fade"
+    }
+  ],
+  "shorts": [
+    {
+      "id": "short1",
+      "title": "Saturn is losing its rings #Shorts",
+      "hook": "Saturn's rings are raining away.",
+      "sceneIds": [
+        "s10",
+        "s11",
+        "s12"
+      ],
+      "extraNarration": "So enjoy the view while it lasts. Follow for more space facts.",
+      "caption": "Saturn's rings are slowly falling into the planet. Cassini measured it. #space #saturn #astronomy #shorts"
+    },
+    {
+      "id": "short2",
+      "title": "Wider than Earth to Moon, 10 m thick",
+      "hook": "These rings are huge, and paper thin.",
+      "sceneIds": [
+        "s4",
+        "s5",
+        "s6"
+      ],
+      "extraNarration": "Scaled down, that is like a sheet of paper almost three kilometres wide. Follow for more strange facts about our solar system.",
+      "caption": "Saturn's main rings: about 270,000 km wide, often only ~10 m thick. #space #saturn #science"
+    },
+    {
+      "id": "short3",
+      "title": "Saturn's rings vanished in 2025",
+      "hook": "In 2025, Saturn's rings disappeared.",
+      "sceneIds": [
+        "s15",
+        "s13",
+        "s14"
+      ],
+      "extraNarration": "They will tilt back into view over the next few years. Follow for more.",
+      "caption": "Every 13 to 15 years Saturn's rings turn edge-on to Earth and almost vanish. #space #saturn #astronomy"
+    }
+  ],
+  "sources": [
+    "https://science.nasa.gov/saturn/",
+    "https://www.nasa.gov/solar-system/nasa-research-reveals-saturn-is-losing-its-rings-at-worst-case-scenario-rate/",
+    "https://science.nasa.gov/mission/cassini/grand-finale/"
+  ]
+}

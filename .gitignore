@@ -1,0 +1,43 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# per-day outputs
+runs/*
+!runs/.gitkeep
+
+# generated placeholder media for the sample plan (npm run samples:assets)
+samples/assets/*
+!samples/assets/.gitkeep
+samples/out/
+samples/log.txt
+samples/audio/
+samples/captions.json
+samples/captions.qa.json
+.render-public/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+py/.venv/
+
+# large / downloaded models
+assets/models/*.bin
+assets/models/*.onnx
+
+# remotion / build
+out/
+build/
+.remotion/
+*.log
+.DS_Store
+Thumbs.db
+
+# shared media cache (search results 24h, downloads)
+cache/
+
+# live asset test run (only the plan is tracked)
+samples/live/*
+!samples/live/plan.json
