@@ -1,5 +1,6 @@
 import React from 'react';
 import {media, usePoll, type RunState, type RunSummary, type Stats} from './api';
+import {Markdown} from './Panel';
 
 /** Review queue: watch everything, then approve (publish) in one click. */
 export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown>) => void}> = ({s, onAction}) => {
@@ -47,7 +48,7 @@ export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown
 };
 
 /** History + YouTube views per video. */
-export const History: React.FC<{onOpen: (date: string) => void}> = ({onOpen}) => {
+export const History: React.FC<{onOpen: (date: string) => void; insights?: string}> = ({onOpen, insights}) => {
   const data = usePoll<{runs: RunSummary[]; stats: Stats & {error?: string}}>('/api/runs', 60_000);
   if (!data) return <div className="page muted">loading…</div>;
   const stat = (id?: string) => (id && data.stats[id] ? data.stats[id] : undefined);
@@ -81,6 +82,12 @@ export const History: React.FC<{onOpen: (date: string) => void}> = ({onOpen}) =>
         </div>
         {data.stats.error && <div className="qa-warn">YouTube stats: {String(data.stats.error)}</div>}
       </div>
+      {insights !== undefined && (
+        <div className="card" style={{marginBottom: 16}}>
+          <h3>What the Analyst learned (data/insights.md)</h3>
+          <Markdown md={insights} />
+        </div>
+      )}
       <div className="card">
         <table>
           <thead>

@@ -245,7 +245,35 @@ export function screensFor(stage: Stage, s: RunState, running: boolean): [React.
         </>,
       ];
     }
+    case 'learn': {
+      const L = s.learn;
+      const top = L.videos[0];
+      return [
+        <>
+          <div className="t">channel</div>
+          <div>
+            <span className="big">{L.totalViews.toLocaleString()}</span> views
+          </div>
+          {L.channel && <div className="muted">28 d: {L.channel.last28.minutesWatched} min watched · +{L.channel.last28.subsGained} subs</div>}
+          {top && (
+            <div className="row" style={{marginTop: 3}}>
+              ★ {top.views} · {top.title}
+            </div>
+          )}
+        </>,
+        <>
+          <div className="t">insight</div>
+          {L.insights ? <div style={{fontSize: 7.5}}>{insightHeadline(L.insights).slice(0, 180)}</div> : <Empty text={running ? 'analysing…' : 'no data yet'} />}
+        </>,
+      ];
+    }
   }
+}
+
+/** First meaningful line of insights.md (status or first bullet). */
+export function insightHeadline(md: string): string {
+  const lines = md.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  return (lines[0] ?? '').replace(/\*\*/g, '').replace(/^[-*]\s*/, '');
 }
 
 /** Karaoke-style caption line cycling through real heard text. */

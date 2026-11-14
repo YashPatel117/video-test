@@ -69,6 +69,10 @@ select { font-family: var(--mono); background: #1d2750; color: var(--text); bord
 .conveyor { stroke: #1b2550; stroke-width: 14; stroke-linecap: round; fill: none; }
 .conveyor-dash { stroke: var(--line2); stroke-width: 2; stroke-dasharray: 3 9; fill: none; }
 .conveyor-dash.flow { stroke: var(--accent); animation: flow .7s linear infinite; }
+.conveyor-dash.feedback { stroke: #7c9cff; stroke-dasharray: 2 6; opacity: .8; }
+.md h1, .md h2 { font-family: var(--display); font-size: 13px; letter-spacing: .08em; margin: 12px 0 6px; color: var(--accent); }
+.md p, .md li { font-size: 12px; line-height: 1.55; }
+.md ul { padding-left: 18px; margin: 4px 0; }
 @keyframes flow { to { stroke-dashoffset: -12; } }
 .packet rect { fill: var(--beige); stroke: #0b1020; }
 .packet text { font-size: 9px; fill: var(--accent); font-family: var(--mono); }

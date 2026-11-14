@@ -11,6 +11,9 @@ You write the script and scene plan for one day's video.
 - Topic + niche (from `runs/<date>/topic.json`)
 - Recent titles from `data/history.json` (avoid repeating topics, hooks, or formats)
 - Schema: `docs/SCENE_SCHEMA.md` · Rules: `docs/CONTENT_RULES.md`
+- **Channel insights: `data/insights.md`** (written weekly by `npm run stage:learn` from YouTube analytics). Read it
+  first: apply what is backed by data, run its "Next experiment", and say what this plan tests in `experiment`.
+  If it says "exploring", maximise variety. Never break the content or variety rules to follow an insight.
 
 ## Steps
 1. Pick a **format** not used in the last 3 runs: top-N, explainer, story, myth-vs-fact, comparison, timeline.

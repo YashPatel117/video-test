@@ -32,6 +32,8 @@ function subtitle(a: Agent, s: RunState, state: StageState): string {
         return `${s.outputs.filter((o) => o.name.endsWith('.mp4')).length} videos made${took}`;
       case 'qa':
         return s.qa ? `${s.qa.errors} errors, ${s.qa.warnings} warnings` : 'checked';
+      case 'learn':
+        return `${s.learn.totalViews.toLocaleString()} views analysed${took}`;
       case 'upload': {
         const n = Object.keys(s.upload?.youtube ?? {}).length;
         const pub = Object.values(s.upload?.youtube ?? {}).filter((v) => v.privacy === 'public').length;
@@ -111,8 +113,9 @@ export const Factory: React.FC<{s: RunState; selected?: Stage; onSelect: (st: St
   const nextId = useRef(1);
 
   const send = (i: number) => {
-    if (i >= AGENTS.length - 1) return;
-    const p = {id: nextId.current++, from: AGENTS[i], to: AGENTS[i + 1], label: AGENTS[i].packet};
+    // The Analyst's output loops back to the Scout (and the Writer reads it too).
+    const to = i >= AGENTS.length - 1 ? AGENTS[0] : AGENTS[i + 1];
+    const p = {id: nextId.current++, from: AGENTS[i], to, label: AGENTS[i].packet};
     setPackets((ps) => [...ps, p]);
     setTimeout(() => setPackets((ps) => ps.filter((x) => x.id !== p.id)), 2400);
   };
@@ -157,6 +160,9 @@ export const Factory: React.FC<{s: RunState; selected?: Stage; onSelect: (st: St
           </g>
         );
       })}
+      {/* feedback pipe: Analyst → Scout */}
+      <path className="conveyor" d={pathBetween(AGENTS[AGENTS.length - 1], AGENTS[0])} style={{strokeWidth: 8}} />
+      <path className={`conveyor-dash feedback ${stateOf(s, 'learn') === 'running' ? 'flow' : ''}`} d={pathBetween(AGENTS[AGENTS.length - 1], AGENTS[0])} />
       {order.map((a) => (
         <Room key={a.stage} a={a} s={s} selected={selected === a.stage} onSelect={onSelect} />
       ))}

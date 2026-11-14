@@ -12,11 +12,13 @@ export const AGENTS: Agent[] = [
   {stage: 'music', name: 'COMPOSER', step: 6, role: 'lays the music bed', packet: 'music.wav', gx: 0, gy: 1},
   {stage: 'render', name: 'RENDERER', step: 7, role: 'Remotion renders long + shorts', packet: 'mp4 ×4', gx: 0, gy: 2},
   {stage: 'qa', name: 'INSPECTOR', step: 8, role: 'checks picture, sound, loudness', packet: 'qa ✓', gx: 1, gy: 2},
-  {stage: 'upload', name: 'PUBLISHER', step: 9, role: 'uploads to YouTube (private)', packet: 'youtube', gx: 2, gy: 2},
+  {stage: 'upload', name: 'PUBLISHER', step: 9, role: 'uploads to YouTube (private)', packet: 'videos', gx: 2, gy: 2},
+  // The learning loop: reads YouTube analytics and sends insights back to the Scout + Writer.
+  {stage: 'learn', name: 'ANALYST', step: 10, role: 'reads YouTube analytics, writes insights', packet: 'insights', gx: 3, gy: 1},
 ];
 
 // ---- isometric projection ----
-export const S = 13.5; // px per unit
+export const S = 12.6; // px per unit (fits 10 rooms incl. the Analyst in the view box)
 export const R = 11; // room size (units)
 // A wall hides the floor up to ~2·H behind it, so the gap between rooms (P - R) must be about 2·H
 // or the next row's walls cover each room's floor label.
@@ -24,7 +26,7 @@ export const P = 21; // room pitch
 export const H = 5.5; // wall height
 const C = Math.cos(Math.PI / 6);
 const SN = Math.sin(Math.PI / 6);
-export const OFF = {x: 630, y: 112};
+export const OFF = {x: 600, y: 112};
 export const VIEW = {w: 1260, h: 880};
 
 export const iso = (x: number, y: number, z = 0) => ({x: (x - y) * C * S + OFF.x, y: (x + y) * SN * S - z * S + OFF.y});

@@ -100,6 +100,7 @@ function inferredDone(dir: string, upload?: {youtube?: Record<string, unknown>})
     render: exists(path.join(dir, 'out', 'long.mp4')),
     qa: exists(path.join(dir, 'qa.json')),
     upload: Boolean(upload?.youtube && Object.keys(upload.youtube).length),
+    learn: Object.values(readJson<{videos: Record<string, {date: string}>}>(path.join(ROOT, 'data', 'analytics.json'))?.videos ?? {}).some((v) => v.date === path.basename(dir)),
   };
 }
 
@@ -114,6 +115,7 @@ const STAGE_PREFIX: [RegExp, StageName][] = [
   [/^(render|bundl|long video|short |thumbnail|voice: \d+\/|captions: \d+ seg)/, 'render'],
   [/^qa/, 'qa'],
   [/^(upload|youtube|instagram)/, 'upload'],
+  [/^learn/, 'learn'],
 ];
 function activity(lines: string[]): Partial<Record<StageName, string>> {
   const out: Partial<Record<StageName, string>> = {};
@@ -214,14 +216,32 @@ function runState(date: string) {
     qa,
     upload,
     outputs,
+    learn: learnState(),
     log: log.slice(-40),
     daemonOut: tail(path.join(dir, 'daily.out'), 6),
   };
 }
 
+/** Channel-wide learning loop state (data/analytics.json + data/insights.md). */
+function learnState() {
+  const a = readJson<{updatedAt: string; channel?: {last28: {views: number; minutesWatched: number; subsGained: number}}; videos: Record<string, {date: string; key: string; kind: string; title: string; hook: string; format?: string; url: string; stats?: {views: number; likes: number}; analytics?: {avgViewPct: number; avgViewDurationSec: number}; retention?: {points: Record<string, number>}}>}>(
+    path.join(ROOT, 'data', 'analytics.json'),
+  );
+  const ins = path.join(ROOT, 'data', 'insights.md');
+  const vids = Object.values(a?.videos ?? {}).sort((x, y) => (y.stats?.views ?? 0) - (x.stats?.views ?? 0));
+  return {
+    updatedAt: a?.updatedAt,
+    channel: a?.channel,
+    totalViews: vids.reduce((n, v) => n + (v.stats?.views ?? 0), 0),
+    videos: vids.slice(0, 30).map((v) => ({date: v.date, key: v.key, kind: v.kind, title: v.title, hook: v.hook, format: v.format, url: v.url, views: v.stats?.views ?? 0, likes: v.stats?.likes ?? 0, viewPct: v.analytics?.avgViewPct, ret25: v.retention?.points['0.25']})),
+    insights: exists(ins) ? fs.readFileSync(ins, 'utf8').replace(/<!--[\s\S]*?-->\n?/g, '') : '',
+    insightsAt: exists(ins) ? fs.statSync(ins).mtime.toISOString() : undefined,
+  };
+}
+
 function listRuns() {
   const hist = new Map(readHistory().runs.map((r) => [r.date, r]));
-  const dates = exists(RUNS) ? fs.readdirSync(RUNS).filter(isDate) : [];
+  const dates = exists(RUNS) ? fs.readdirSync(RUNS).filter((d) => isDate(d) && ['status.json', 'topic.json', 'plan.json'].some((f) => exists(path.join(RUNS, d, f)))) : [];
   return dates
     .sort()
     .reverse()
@@ -408,7 +428,7 @@ function push(date: string) {
 function watch(date: string) {
   if (watchers.has(date)) return;
   const dir = runDirOf(date);
-  fs.mkdirSync(dir, {recursive: true});
+  if (!exists(dir)) return; // no run yet: the 3 s heartbeat picks it up once daily creates it
   try {
     const w = fs.watch(dir, {recursive: true}, (_e, f) => {
       if (f && /\.render-public|\.tmp$|\.part$/.test(String(f))) return;
@@ -491,7 +511,10 @@ const server = http.createServer(async (req, res) => {
 
 // Heartbeat: refresh every connected run every 3 s (catches anything the watcher missed, e.g. lock changes).
 setInterval(() => {
-  for (const d of new Set(clients.values())) push(d);
+  for (const d of new Set(clients.values())) {
+    watch(d);
+    push(d);
+  }
 }, 3000);
 
 await build();

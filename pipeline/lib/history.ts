@@ -19,6 +19,7 @@ export type HistoryEntry = {
   hook?: string;
   shorts?: string[];
   source?: string;
+  experiment?: string;
 };
 export type History = {runs: HistoryEntry[]};
 
@@ -53,6 +54,7 @@ export function recordRun(plan: Plan, source?: string) {
     hook: plan.scenes[0]?.narration,
     shorts: plan.shorts.map((s) => s.title),
     source,
+    experiment: plan.experiment,
   };
   h.runs = [...h.runs.filter((r) => r.date !== plan.date), entry].sort((a, b) => a.date.localeCompare(b.date));
   fs.mkdirSync(path.dirname(HISTORY_FILE), {recursive: true});

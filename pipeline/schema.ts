@@ -131,6 +131,8 @@ export const PlanSchema = z
     scenes: z.array(SceneSchema).min(1),
     shorts: z.array(ShortSchema).default([]),
     sources: z.array(z.string()).optional(),
+    /** What this run deliberately tests (from data/insights.md "Next experiment"), for the learning loop. */
+    experiment: z.string().optional(),
   })
   .superRefine((plan, ctx) => {
     const ids = new Set<string>();

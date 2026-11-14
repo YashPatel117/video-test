@@ -79,6 +79,7 @@ If narration text / voice / speed changed after the voice stage, render refuses 
 | `shorts[].hookAudio` / `hookDurationSec`, `extraAudio` / `extraDurationSec` | render (from `audio/voice.json`) | Same, for the short-only hook and outro lines. |
 | `music.src` | render (from `audio/music.json`) | Background track (loops, ducked under narration). |
 | `format` | planner | Format name used (top-N, explainer, ...), for history / variety checks. |
+| `experiment` | planner | One sentence: what this run deliberately tests (from `data/insights.md` "Next experiment"). Stored in history for the learning loop. |
 
 `transition` describes how a scene **enters** (the first scene's value is ignored). Each segment lasts
 `0.25 s lead + speech + 0.45 s tail + the outgoing transition`, so narration never overlaps a transition.

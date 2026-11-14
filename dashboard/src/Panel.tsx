@@ -216,6 +216,49 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
       ) : (
         <p className="muted">Not inspected yet.</p>
       );
+    case 'learn':
+      return (
+        <>
+          <div className="kv">
+            <b>total views</b>
+            <span>{s.learn.totalViews.toLocaleString()}</span>
+            <b>last pull</b>
+            <span>{s.learn.updatedAt ? new Date(s.learn.updatedAt).toLocaleString() : '—'}</span>
+            <b>insights</b>
+            <span>{s.learn.insightsAt ? new Date(s.learn.insightsAt).toLocaleString() : 'none yet'}</span>
+          </div>
+          <Markdown md={s.learn.insights} />
+          <h3 style={{marginTop: 14}}>Videos</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>video</th>
+                <th>views</th>
+                <th>% viewed</th>
+                <th>@25%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.learn.videos.map((v) => (
+                <tr key={v.url}>
+                  <td>
+                    <a href={v.url} target="_blank" rel="noreferrer">
+                      {v.title}
+                    </a>
+                    <div className="muted">
+                      {v.date} · {v.kind}
+                    </div>
+                  </td>
+                  <td>{v.views}</td>
+                  <td>{v.viewPct === undefined ? '…' : `${v.viewPct.toFixed(0)}%`}</td>
+                  <td>{v.ret25 === undefined ? '…' : `${Math.round(v.ret25 * 100)}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">“…” = YouTube Analytics data not ready yet (2-3 day delay).</p>
+        </>
+      );
     case 'upload':
       return (
         <>
@@ -236,6 +279,30 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
       );
   }
 }
+
+/** Minimal Markdown (headings, bullets, **bold**) for insights.md. */
+export const Markdown: React.FC<{md: string}> = ({md}) => {
+  if (!md.trim()) return <p className="muted">No insights yet — they are written weekly by the Analyst.</p>;
+  const bold = (t: string) => t.split(/(\*\*[^*]+\*\*)/).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p));
+  const out: React.ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) out.push(<ul key={out.length}>{list.map((l, i) => <li key={i}>{bold(l)}</li>)}</ul>);
+    list = [];
+  };
+  for (const raw of md.split('\n')) {
+    const l = raw.trim();
+    if (/^[-*]\s+/.test(l)) {
+      list.push(l.replace(/^[-*]\s+/, ''));
+      continue;
+    }
+    flush();
+    if (/^#{1,3}\s/.test(l)) out.push(<h2 key={out.length}>{l.replace(/^#+\s*/, '')}</h2>);
+    else if (l) out.push(<p key={out.length}>{bold(l)}</p>);
+  }
+  flush();
+  return <div className="md">{out}</div>;
+};
 
 export const Panel: React.FC<{stage: Stage; s: RunState; onAction: (body: Record<string, unknown>) => void}> = ({stage, s, onAction}) => {
   const a = AGENTS.find((x) => x.stage === stage)!;

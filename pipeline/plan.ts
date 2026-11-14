@@ -98,7 +98,7 @@ function buildPrompt(topic: TopicFile, date: string): string {
 ${topic.angle ? `- angle: ${topic.angle}\n` : ''}${src ? `- source story: ${src.title} (${src.url})${src.summary ? `\n  ${src.summary}` : ''}\n` : ''}
 # Recent videos (vary format, hook, palette, caption style, music mood and voice from these)
 ${recent.length ? recent.map((r) => `- ${r.date} | ${r.format ?? '?'} | "${r.title}" | palette=${r.palette} captions=${r.captionStyle} music=${r.musicMood} voice=${r.voiceId} | hook: ${r.hook ?? ''}`).join('\n') : '- none yet (first video)'}
-${insights ? `\n# Channel insights (from analytics)\n${insights}\n` : ''}
+${insights ? `\n# Channel insights (from analytics — data/insights.md)\n${insights}\n\nApply these insights where they are backed by data, and run the "Next experiment" if one is given. Describe what this plan tests in the top-level "experiment" field (one sentence, e.g. "shorts: 2 question hooks vs 1 statement hook"). Never break the content rules or the variety rules to follow an insight.\n` : ''}
 # Pipeline constraints (in addition to the skill)
 - Use WebSearch / WebFetch to verify key facts and numbers before using them (a few searches are enough). Prefer NASA, ESA, peer-reviewed or major science outlets. List the URLs you relied on in "sources".
 - "date" must be "${date}", "niche" must be "${topic.niche}".

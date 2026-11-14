@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 
-export const STAGES = ['topic', 'plan', 'assets', 'voice', 'captions', 'music', 'render', 'qa', 'upload'] as const;
+export const STAGES = ['topic', 'plan', 'assets', 'voice', 'captions', 'music', 'render', 'qa', 'upload', 'learn'] as const;
 export type Stage = (typeof STAGES)[number];
 export type StageState = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 
@@ -40,6 +40,14 @@ export type RunState = {
   qa?: {ok: boolean; errors: number; warnings: number; files: Record<string, QaCheck[]>};
   upload?: {youtube: Record<string, {videoId: string; url: string; privacy: string; thumbnail?: string}>; instagram: Record<string, {permalink?: string}>};
   outputs: {name: string; size: number; mtime: number}[];
+  learn: {
+    updatedAt?: string;
+    channel?: {last28: {views: number; minutesWatched: number; subsGained: number}};
+    totalViews: number;
+    videos: {date: string; key: string; kind: string; title: string; hook: string; format?: string; url: string; views: number; likes: number; viewPct?: number; ret25?: number}[];
+    insights: string;
+    insightsAt?: string;
+  };
   log: string[];
   daemonOut: string[];
 };

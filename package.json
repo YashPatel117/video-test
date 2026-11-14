@@ -25,6 +25,8 @@
     "stage:render": "tsx pipeline/render.ts",
     "stage:qa": "tsx pipeline/qa.ts",
     "stage:upload": "tsx pipeline/upload.ts",
+    "stage:learn": "tsx pipeline/learn.ts",
+    "insights": "tsx pipeline/learn.ts --insights",
     "daily": "tsx pipeline/daily.ts",
     "publish": "tsx pipeline/upload.ts --approve",
     "auth:youtube": "tsx pipeline/tools/youtube-auth.ts",

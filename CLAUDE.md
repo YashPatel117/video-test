@@ -83,10 +83,25 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
-**Phase 7 (dashboard) — done, awaiting review (2026-11-14).** Phases 1–6 done (Instagram skipped for now:
-no Business/Creator account). Daily run scheduled at 22:00 (launchd). Next: Phase 8 (learning loop).
+**Phase 8 (learning loop) — done, awaiting review (2026-11-14). All 8 phases built.** Instagram skipped for now
+(no Business/Creator account). Daily run scheduled at 22:00 (launchd). Branch `phases-4-6` (main = Phases 1-3).
 
-Phase 7 — "The Content Factory" (`npm run dashboard` → http://localhost:4000, `dashboard:dev` rebuilds on change):
+Phase 8 — learning loop:
+- `stage:learn` (`pipeline/learn.ts`, 10th stage of `daily`, after upload; analytics errors only warn): joins every
+  uploaded video (runs/*/upload.json) with how it was made (format, hook, palette, voice, music, caption style,
+  topic source, length from the timeline) and pulls `lib/analytics.ts`: Data API statistics (real-time) + Analytics
+  API v2 `dimensions=video` (watch time, avg view %, shares, subs; data lags ~2-3 days — rows are empty for new
+  videos) + retention (`elapsedVideoTimeRatio`, one video per call, only ≥ 20 views, ≤ 40 calls) → `data/analytics.json`.
+- Weekly (insights.md older than `--days` 7, or `npm run insights`): aggregates per variable (separately for long /
+  Shorts; median views, avg view %, retention at 25 %) → `claude -p` (INSIGHTS_MODEL, default sonnet) writes
+  `data/insights.md` (What works / avoid / Next experiment / Confidence; claims need n ≥ 3 and big differences).
+  Fewer than `--min-videos` (3) videos older than 2 days → a deterministic "exploring" brief instead.
+- Consumers: `plan.ts` prompt (apply backed insights, run the experiment, fill plan `experiment` — new schema field,
+  saved in history) and `topic.ts` pick prompt. Dashboard: ANALYST robot (step 10, room at grid 3,1) with a
+  feedback pipe to the Scout; panel shows insights + per-video views / % viewed / retention; History tab shows insights.
+- OAuth scopes already include `yt-analytics.readonly` (YouTube Analytics API must be enabled in the Cloud project — it is).
+
+Phase 7 (dashboard) — "The Content Factory" (`npm run dashboard` → http://localhost:4000, `dashboard:dev` rebuilds on change):
 - `dashboard/server.ts`: plain node http on 127.0.0.1, esbuild bundles `dashboard/src` in memory (no Vite). SSE
   `/api/events?date=` pushes the aggregated run state on every file change in `runs/<date>/` (fs.watch recursive)
   + 3 s heartbeat. `/media/<date>/…` serves run files with Range. Actions (`POST /api/action`: run / resume /

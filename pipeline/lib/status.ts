@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const STAGES = ['topic', 'plan', 'assets', 'voice', 'captions', 'music', 'render', 'qa', 'upload'] as const;
+export const STAGES = ['topic', 'plan', 'assets', 'voice', 'captions', 'music', 'render', 'qa', 'upload', 'learn'] as const;
 export type StageName = (typeof STAGES)[number];
 export type StageState = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 

@@ -146,6 +146,14 @@ function cluster(cands: Candidate[]): Candidate[] {
 
 type Pick = {index: number; topic: string; angle: string; why: string};
 
+/** What the learning loop found so far (data/insights.md), trimmed for the pick prompt. */
+function insightsBrief(): string {
+  const f = path.join(process.cwd(), 'data', 'insights.md');
+  if (!fs.existsSync(f)) return '';
+  const md = fs.readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 2500);
+  return `What our analytics say so far (use it, but it may be low-confidence):\n${md}\n\n`;
+}
+
 async function pickWithClaude(cfg: NicheConfig, niche: string, cands: Candidate[], date: string): Promise<Pick> {
   const recent = recentRuns(15, date);
   const list = cands
@@ -160,7 +168,7 @@ Pick the ONE candidate that makes the best video:
 - visualizable with space agency footage / 3D (rockets, planets, telescopes, sky), not depending on one copyrighted photo
 - not a repeat of a recent video (below); a trending story is better only if the above still holds
 
-Recent videos (do not repeat these topics):
+${insightsBrief()}Recent videos (do not repeat these topics):
 ${recent.length ? recent.map((r) => `- ${r.date}: ${r.title} (${r.topic})`).join('\n') : '- none yet'}
 
 Candidates:

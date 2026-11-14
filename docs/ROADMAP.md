@@ -83,3 +83,8 @@ Backend rules:
   posting times perform best).
 - `scene-planner` skill reads `data/insights.md` before planning, so content improves over time.
 - A/B test hooks or thumbnails where possible; record the results.
+- Status (2026-11-14): done. `stage:learn` (10th daily stage, never fails the run) pulls Data API stats + Analytics
+  API (watch time, avg view %, shares, subs; ~2-3 day lag) + retention curves into `data/analytics.json` every
+  run, and weekly writes `data/insights.md` (claude, sonnet; "exploring" brief below 3 mature videos). Topic picker +
+  planner read it; plans record their `experiment`. A/B: YouTube's thumbnail "Test & Compare" has no API, so
+  experiments run across Shorts within a run (e.g. hook styles) and across days (format, length), compared in insights.

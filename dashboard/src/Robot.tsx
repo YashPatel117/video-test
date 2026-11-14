@@ -69,6 +69,14 @@ const Prop: React.FC<{stage: Stage}> = ({stage}) => {
           <path d="M4 18 l3 3 l6 -7" stroke="#16a34a" strokeWidth="2.5" fill="none" />
         </g>
       );
+    case 'learn': // chart
+      return (
+        <g transform="translate(16,-46)">
+          <rect width="26" height="20" rx="2" fill="#1b2140" stroke="#e6dccb" strokeWidth="2" />
+          <path d="M3 16 L9 10 L14 13 L22 4" stroke="#5eead4" strokeWidth="2.2" fill="none" />
+          <circle cx="22" cy="4" r="2" fill="#5eead4" />
+        </g>
+      );
     case 'upload': // up arrow / rocket
       return (
         <g transform="translate(24,-50)">

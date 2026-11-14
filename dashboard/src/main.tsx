@@ -115,6 +115,7 @@ const App: React.FC = () => {
         <Review s={s} onAction={onAction} />
       ) : (
         <History
+          insights={s.learn.insights}
           onOpen={(d) => {
             setDate(d);
             setTab('review');

@@ -1,0 +1,109 @@
+{
+  "updatedAt": "2026-11-14T03:46:23.634Z",
+  "channel": {
+    "last28": {
+      "views": 17,
+      "minutesWatched": 1,
+      "subsGained": 0,
+      "subsLost": 0
+    }
+  },
+  "videos": {
+    "aTSHlH6s-fA": {
+      "videoId": "aTSHlH6s-fA",
+      "date": "2026-11-13",
+      "key": "long",
+      "kind": "long",
+      "title": "Earth May Have Made Its Own Oceans. Here's the New Evidence",
+      "topic": "Where did Earth's water come from? New evidence it formed in the fiery young planet",
+      "format": "comparison",
+      "hook": "Earth is covered in water, yet it formed in the hottest, driest part of the young solar system. So where did the oceans come from?",
+      "palette": "ocean",
+      "voice": "bf_emma",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "sciencedaily:space",
+      "durationSec": 392,
+      "url": "https://youtu.be/aTSHlH6s-fA",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-13T20:38:45Z",
+        "privacy": "public"
+      }
+    },
+    "cDaJcr2Jjj0": {
+      "videoId": "cDaJcr2Jjj0",
+      "date": "2026-11-13",
+      "key": "short1",
+      "kind": "short",
+      "title": "A Comet Broke a Famous Theory About Our Oceans",
+      "topic": "Where did Earth's water come from? New evidence it formed in the fiery young planet",
+      "format": "comparison",
+      "hook": "A spacecraft sniffed a comet, and it broke a famous theory.",
+      "palette": "ocean",
+      "voice": "bf_emma",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "sciencedaily:space",
+      "durationSec": 48,
+      "url": "https://youtube.com/shorts/cDaJcr2Jjj0",
+      "stats": {
+        "views": 11,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-13T20:40:48Z",
+        "privacy": "public"
+      }
+    },
+    "7TFYXxOfeTQ": {
+      "videoId": "7TFYXxOfeTQ",
+      "date": "2026-11-13",
+      "key": "short2",
+      "kind": "short",
+      "title": "Earth May Have Brewed Its Own Oceans",
+      "topic": "Where did Earth's water come from? New evidence it formed in the fiery young planet",
+      "format": "comparison",
+      "hook": "Earth may have brewed its own oceans, no comets required.",
+      "palette": "ocean",
+      "voice": "bf_emma",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "sciencedaily:space",
+      "durationSec": 48,
+      "url": "https://youtube.com/shorts/7TFYXxOfeTQ",
+      "stats": {
+        "views": 10,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-13T20:40:50Z",
+        "privacy": "public"
+      }
+    },
+    "vcDwjnnwkt4": {
+      "videoId": "vcDwjnnwkt4",
+      "date": "2026-11-13",
+      "key": "short3",
+      "kind": "short",
+      "title": "Could Every Rocky Planet Make Its Own Water?",
+      "topic": "Where did Earth's water come from? New evidence it formed in the fiery young planet",
+      "format": "comparison",
+      "hook": "A new study says rocky planets may make their own water.",
+      "palette": "ocean",
+      "voice": "bf_emma",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "sciencedaily:space",
+      "durationSec": 43,
+      "url": "https://youtube.com/shorts/vcDwjnnwkt4",
+      "stats": {
+        "views": 29,
+        "likes": 1,
+        "comments": 0,
+        "publishedAt": "2026-11-13T20:39:08Z",
+        "privacy": "public"
+      }
+    }
+  }
+}
