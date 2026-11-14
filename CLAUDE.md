@@ -56,7 +56,7 @@ If a stage fails, rerun only that stage.
 ## Folder structure (target)
 ```
 /CLAUDE.md                 this file
-/docs/                     SETUP (Windows + macOS), ROADMAP, SCENE_SCHEMA, UPLOADS, CONTENT_RULES
+/docs/                     SETUP (Windows + macOS), WINDOWS (handoff), ROADMAP, SCENE_SCHEMA, UPLOADS, CONTENT_RULES
 /.claude/skills/scene-planner/SKILL.md
 /remotion/                 Remotion project (compositions: LongVideo, Short)
   src/scenes/              StockScene, ImageMotionScene, ThreeScene, TextScene, StatScene...
@@ -83,6 +83,9 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
+**Moving production to the Windows PC (2026-11-14): read `docs/WINDOWS.md` first** — setup, verification order,
+and the Windows code paths that have never run yet (scheduler, toast, claude.cmd spawn, taskkill).
+
 **Phase 8 (learning loop) — done, awaiting review (2026-11-14). All 8 phases built.** Instagram skipped for now
 (no Business/Creator account). Daily run scheduled at 22:00 (launchd). Branch `phases-4-6` (main = Phases 1-3).
 

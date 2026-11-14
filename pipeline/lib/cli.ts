@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {CaptionsFileSchema, PlanSchema, lintPlan, type CaptionsFile, type Plan} from '../schema';
+import {loadEnv} from './env';
+
+// Every stage imports this module: load .env here so settings read via process.env
+// (RENDER_GL, RENDER_CONCURRENCY, CHANNEL_NAME, PYTHON, ...) work, not only those read via env().
+loadEnv();
 
 /** Minimal `--key value` / `--key=value` / `--flag` parser. */
 export function parseArgs(argv = process.argv.slice(2)): Record<string, string | true> {
