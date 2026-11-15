@@ -17,7 +17,17 @@ export const YT_SCOPES = ['https://www.googleapis.com/auth/youtube', 'https://ww
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export const youtubeConfigured = () => Boolean(env('YT_CLIENT_ID') && env('YT_CLIENT_SECRET') && env('YT_REFRESH_TOKEN'));
+/**
+ * Credentials prefix of the channel being worked on (data/channels.json "youtube"): "YT" → YT_CLIENT_ID,
+ * YT_CLIENT_SECRET, YT_REFRESH_TOKEN; a second channel can use e.g. "YT2".
+ */
+let prefix = 'YT';
+export function useYoutubeChannel(credPrefix: string) {
+  if (credPrefix !== prefix) cached = undefined;
+  prefix = credPrefix;
+}
+export const ytEnv = (name: 'CLIENT_ID' | 'CLIENT_SECRET' | 'REFRESH_TOKEN') => env(`${prefix}_${name}`);
+export const youtubeConfigured = () => Boolean(ytEnv('CLIENT_ID') && ytEnv('CLIENT_SECRET') && ytEnv('REFRESH_TOKEN'));
 
 let cached: {token: string; exp: number} | undefined;
 
@@ -27,9 +37,9 @@ export async function accessToken(): Promise<string> {
     method: 'POST',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: new URLSearchParams({
-      client_id: env('YT_CLIENT_ID') ?? '',
-      client_secret: env('YT_CLIENT_SECRET') ?? '',
-      refresh_token: env('YT_REFRESH_TOKEN') ?? '',
+      client_id: ytEnv('CLIENT_ID') ?? '',
+      client_secret: ytEnv('CLIENT_SECRET') ?? '',
+      refresh_token: ytEnv('REFRESH_TOKEN') ?? '',
       grant_type: 'refresh_token',
     }),
   });

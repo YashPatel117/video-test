@@ -40,6 +40,31 @@ export function screensFor(stage: Stage, s: RunState, running: boolean): [React.
           ))}
         </>,
       ];
+    case 'research': {
+      const r = s.research;
+      return [
+        <>
+          <div className="t">fact sheet</div>
+          {r ? <div style={{fontSize: 7.5}}>{r.summary.slice(0, 220)}…</div> : <Empty text={running ? 'reading sources…' : 'waiting'} />}
+        </>,
+        <>
+          <div className="t">evidence</div>
+          {r ? (
+            <>
+              <div>
+                <span className="big">{r.facts}</span> facts · {r.sources.length} sources
+              </div>
+              <div className="muted">
+                {r.dates} dates · {r.quotes} quotes
+              </div>
+              <div className={r.disputed.length ? 'warn' : 'ok'}>{r.disputed.length ? `${r.disputed.length} disputed (attributed)` : 'nothing disputed'}</div>
+            </>
+          ) : (
+            <Empty text="—" />
+          )}
+        </>,
+      ];
+    }
     case 'plan':
       return [
         <>
@@ -70,7 +95,7 @@ export function screensFor(stage: Stage, s: RunState, running: boolean): [React.
           <div className="t">footage found</div>
           <div className="grid">
             {items.slice(0, 8).map((a) =>
-              a.kind === 'image' ? <img key={a.scene} src={media(s.date, a.file)} loading="lazy" /> : <video key={a.scene} src={media(s.date, a.file)} muted preload="metadata" />,
+              a.kind === 'image' ? <img key={a.scene} src={media(s.key, a.file)} loading="lazy" /> : <video key={a.scene} src={media(s.key, a.file)} muted preload="metadata" />,
             )}
           </div>
           {!items.length && <Empty text={running ? 'searching NASA + Commons…' : 'waiting'} />}
@@ -238,7 +263,7 @@ export function screensFor(stage: Stage, s: RunState, running: boolean): [React.
         <>
           <div className="t">thumbnail</div>
           {s.outputs.some((o) => o.name === 'thumbnail.jpg') ? (
-            <img src={`${media(s.date, 'out/thumbnail.jpg')}?v=${s.outputs.find((o) => o.name === 'thumbnail.jpg')?.mtime}`} style={{width: '100%', borderRadius: 2}} />
+            <img src={`${media(s.key, 'out/thumbnail.jpg')}?v=${s.outputs.find((o) => o.name === 'thumbnail.jpg')?.mtime}`} style={{width: '100%', borderRadius: 2}} />
           ) : (
             <Empty text="—" />
           )}

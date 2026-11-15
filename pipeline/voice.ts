@@ -2,11 +2,15 @@
  * Stage 3 — voice. Kokoro TTS → <runDir>/audio/<key>.wav + audio/voice.json.
  * Unchanged lines (same text, voice and speed) are reused unless --force.
  *
- * Usage: npm run stage:voice -- --date 2026-11-13   (or --plan path/to/plan.json) [--force]
+ * Per-scene `pace` (slow / normal / fast) scales the speed; sentence pauses are added in py/tts_kokoro.py.
+ * Hindi plans (language "hi") use Kokoro's Hindi pipeline (lang "h", voices hf_* / hm_*).
+ *
+ * Usage: npm run stage:voice -- --run <channel>/<id>   (or --plan path/to/plan.json) [--force]
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import {runPythonJob} from './lib/python';
+import {PACE_SPEED} from './schema';
 import {fileSafe, narrationItems, readJson, stageContext, voiceHash, voiceManifestPath, type VoiceManifest} from './lib/run';
 
 type TtsResult = {sampleRate: number; items: {key: string; out: string; durationSec: number; peak: number}[]};
@@ -19,16 +23,16 @@ async function main() {
 
   const prev = args.force ? undefined : readJson<VoiceManifest>(voiceManifestPath(runDir));
   const manifest: VoiceManifest = {engine: 'kokoro', voiceId, speed, items: {}};
-  const todo: {key: string; text: string; out: string; hash: string}[] = [];
+  const todo: {key: string; text: string; out: string; hash: string; speed: number}[] = [];
 
-  for (const {key, text} of narrationItems(plan)) {
-    const hash = voiceHash(text, voiceId, speed);
+  for (const {key, text, pace} of narrationItems(plan)) {
+    const hash = voiceHash(text, voiceId, speed, pace);
     const file = `audio/${fileSafe(key)}.wav`;
     const cached = prev?.items[key];
     if (cached && cached.hash === hash && fs.existsSync(path.join(runDir, cached.file))) {
       manifest.items[key] = cached;
     } else {
-      todo.push({key, text, out: path.join(runDir, file), hash});
+      todo.push({key, text, out: path.join(runDir, file), hash, speed: Math.round(speed * PACE_SPEED[pace] * 100) / 100});
     }
   }
   log.info(`voice: ${todo.length} to synthesize, ${Object.keys(manifest.items).length} reused (voice=${voiceId}, speed=${speed})`);
@@ -36,7 +40,8 @@ async function main() {
   if (todo.length) {
     const res = await runPythonJob<TtsResult>(
       'tts_kokoro.py',
-      {voice: voiceId, speed, lang: voiceId.startsWith('b') ? 'b' : 'a', items: todo.map(({key, text, out}) => ({key, text, out}))},
+      // Kokoro lang codes: a = American English, b = British English, h = Hindi.
+      {voice: voiceId, speed, lang: plan.language === 'hi' ? 'h' : voiceId.startsWith('b') ? 'b' : 'a', items: todo.map(({key, text, out, speed: sp}) => ({key, text, out, speed: sp}))},
       (line) => log.info(`  tts | ${line}`),
     );
     for (const r of res.items) {

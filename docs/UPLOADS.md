@@ -5,9 +5,9 @@ Checked against the official docs on 2026-11-14. APIs change — re-check the li
 ## How it works
 | Command | What happens |
 |---|---|
-| `npm run daily` (or `npm run stage:upload -- --date D`) | YouTube: long video + thumbnail + every short uploaded **private**. Instagram: nothing yet (Reels cannot be private). |
+| `npm run daily` (or `npm run stage:upload -- --run <key>`) | YouTube: long video + thumbnail + every short uploaded **private**. Instagram: nothing yet (Reels cannot be private). |
 | *(you review the private videos in YouTube Studio)* | |
-| `npm run publish -- --date D` | Instagram Reels are published. YouTube videos are switched to public (`--yt-privacy unlisted` for unlisted). |
+| `npm run publish -- --run <key>` | Instagram Reels are published. YouTube videos are switched to public (`--yt-privacy unlisted` for unlisted). |
 
 - Results go to `runs/<date>/upload.json`. Re-running a command skips what is already done and retries only failures.
 - `--dry-run` prints the exact metadata (title, description with chapters + credits, tags, captions) without uploading.
@@ -37,7 +37,7 @@ Checked against the official docs on 2026-11-14. APIs change — re-check the li
    The refresh token is written to `.env` (`YT_REFRESH_TOKEN`) and the connected channel name is printed.
 6. Optional but recommended: verify the channel at <https://www.youtube.com/verify> (phone) — needed for
    **custom thumbnails** and videos longer than 15 min.
-7. Test: `npm run stage:upload -- --date 2026-11-13 --only youtube` → 4 private videos appear in YouTube Studio.
+7. Test: `npm run stage:upload -- --run main/2026-11-13-space-en --only youtube` → 4 private videos appear in YouTube Studio.
 
 ### The private lock (did NOT affect this project)
 Tested 2026-11-14: this project's uploads could be made public both in Studio and via `npm run publish`, so no

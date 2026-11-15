@@ -16,6 +16,9 @@ export const THREE_TEMPLATES = ['planet', 'globe', 'particles', 'model', 'bar3d'
 export const MOTIONS = ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'parallax', 'none'] as const;
 export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'whip'] as const;
 export const SFX = ['whoosh', 'pop', 'riser'] as const;
+export const PACES = ['slow', 'normal', 'fast'] as const;
+/** Speed multiplier per pace (on top of voice.speed). */
+export const PACE_SPEED: Record<(typeof PACES)[number], number> = {slow: 0.9, normal: 1, fast: 1.08};
 export const MUSIC_MOODS = ['ambient', 'epic', 'upbeat', 'mysterious'] as const;
 export const PALETTES = ['nebula', 'ember', 'ocean', 'aurora', 'mono'] as const;
 export const CAPTION_STYLES = ['pop', 'box', 'underline'] as const;
@@ -72,6 +75,8 @@ export const SceneSchema = z.object({
   /** How this scene ENTERS (transition from the previous scene). Ignored on the first scene. */
   transition: z.enum(TRANSITIONS).default('fade'),
   sfx: z.enum(SFX).optional(),
+  /** Delivery speed for this scene's narration: slow (hook, reveals, solemn), normal, fast (quick lists). */
+  pace: z.enum(PACES).optional(),
   /** Filled by the voice stage: narration wav, relative to the public dir. */
   audio: localPath.optional(),
   /** Filled by the voice stage: exact narration length in seconds. Overrides the word-count estimate. */
@@ -97,7 +102,8 @@ export const PlanSchema = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD'),
     niche: z.string().min(1),
     topic: z.string().min(1),
-    language: z.string().default('en'),
+    language: z.enum(['en', 'hi']).default('en'),
+    contentType: z.enum(['space', 'history', 'news']).default('space'),
     format: z.string().optional(),
     long: z.object({
       title: z.string().min(1).max(100),

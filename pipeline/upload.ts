@@ -1,9 +1,9 @@
 /**
  * Stage 8 — upload. Results in runs/<date>/upload.json; re-runs skip what is already done.
  *
- *   npm run stage:upload -- --date D     YouTube: long video (+ thumbnail) and every short, all PRIVATE.
+ *   npm run stage:upload -- --run C/ID    YouTube: long video (+ thumbnail) and every short, all PRIVATE.
  *                                        Instagram: nothing yet — Reels cannot be private, so they wait for approval.
- *   npm run publish -- --date D          (= --approve) after a human review: Instagram Reels are published, and
+ *   npm run publish -- --run C/ID         (= --approve) after a human review: Instagram Reels are published, and
  *                                        YouTube videos are switched to --yt-privacy (default public).
  *
  * Options: --only youtube|instagram   --dry-run (print metadata, no network)   --force (upload again)
@@ -16,7 +16,8 @@ import {ROOT, createLogger, parseArgs, resolveRun} from './lib/cli';
 import {instagramConfigured, maybeRefreshToken, publishReel, publishingQuota, r2KeyFor} from './lib/instagram';
 import {longVideoResource, reelCaption, reelUsesAi, shortVideoResource} from './lib/metadata';
 import {assetsManifestPath, loadForRender, readJson, type AssetsManifest} from './lib/run';
-import {setPrivacy, setThumbnail, uploadVideo, youtubeConfigured} from './lib/youtube';
+import {channel} from './lib/runs';
+import {setPrivacy, setThumbnail, uploadVideo, useYoutubeChannel, youtubeConfigured} from './lib/youtube';
 
 type YtItem = {videoId: string; url: string; privacy: string; thumbnail?: 'set' | 'failed'; uploadedAt: string; privacyChangedAt?: string};
 type IgItem = {mediaId: string; permalink?: string; containerId: string; publishedAt: string};
@@ -24,7 +25,8 @@ type UploadManifest = {youtube: Record<string, YtItem>; instagram: Record<string
 
 async function main() {
   const args = parseArgs();
-  const {date, runDir} = resolveRun(args);
+  const {date, runDir, meta, key} = resolveRun(args);
+  useYoutubeChannel(channel(meta.channel).youtube);
   const log = createLogger(path.join(runDir, 'log.txt'));
   const planPath = path.join(runDir, 'plan.json');
   const outDir = path.join(runDir, 'out');
@@ -114,7 +116,7 @@ async function main() {
   if (!only || only === 'instagram') {
     const cfg = instagramConfigured();
     if (!approve && !dry) {
-      log.info(`instagram: ${plan.shorts.length} reel(s) waiting for approval (Reels cannot be private) → npm run publish -- --date ${date}`);
+      log.info(`instagram: ${plan.shorts.length} reel(s) waiting for approval (Reels cannot be private) → npm run publish -- --run ${key}`);
     } else if (!cfg.ok && !dry) {
       log.warn(`instagram: skipped — ${cfg.why} (docs/UPLOADS.md)`);
     } else {

@@ -98,7 +98,7 @@ npm run schedule -- install --time 22:00
 npm run schedule -- status
 ```
 Daily routine afterwards: notification at ~22:45 → review in the dashboard *Review* tab or YouTube Studio
-(videos are **private**) → `npm run publish -- --date YYYY-MM-DD` (or "approve & publish" in the dashboard).
+(videos are **private**) → `npm run publish -- --run main/<run-id>` (or "approve & publish" in the dashboard).
 
 ---
 
@@ -155,9 +155,10 @@ Never commit `.env`. Credentials are shown in the dashboard as ✓/✗ only.
 
 ```powershell
 npm run dashboard                                   # http://localhost:4000 (agents, live render, review, history)
-npm run daily -- [--date D] [--skip-upload] [--from <stage>] [--only <stage>] [--fresh] [--topic "..."]
-npm run publish -- --date D                         # make the day's videos public (+ Instagram when set up)
-npm run stage:<topic|plan|assets|voice|captions|music|render|qa|upload|learn> -- --date D
+npm run daily -- --type space|history|news --lang en|hi [--topic "scenario"] [--skip-upload]   # new run
+npm run daily -- --run main/<run-id> [--from <stage> | --only <stage>] [--fresh]              # resume / retry
+npm run publish -- --run main/<run-id>              # make that run's videos public (+ Instagram when set up)
+npm run stage:<topic|research|plan|assets|voice|captions|music|render|qa|upload|learn> -- --run main/<run-id>
 npm run insights                                    # rewrite data/insights.md now
 npm run schedule -- install --time 22:00 | status | remove
 npm run check:youtube

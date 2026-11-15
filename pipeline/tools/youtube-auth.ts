@@ -4,7 +4,7 @@
  * YT_REFRESH_TOKEN in .env (never printed).
  *
  * Needs YT_CLIENT_ID + YT_CLIENT_SECRET in .env (Google Cloud → OAuth client → Desktop app).
- * Usage: npm run auth:youtube
+ * Usage: npm run auth:youtube [-- --channel <id>]   (credentials prefix from data/channels.json, default YT)
  */
 import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
@@ -12,6 +12,8 @@ import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {env} from '../lib/env';
 import {setEnvValue} from '../lib/envfile';
+import {parseArgs} from '../lib/cli';
+import {channel} from '../lib/runs';
 import {YT_SCOPES} from '../lib/youtube';
 
 const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -23,9 +25,13 @@ function openBrowser(url: string) {
 }
 
 async function main() {
-  const clientId = env('YT_CLIENT_ID');
-  const clientSecret = env('YT_CLIENT_SECRET');
-  if (!clientId || !clientSecret) throw new Error('Set YT_CLIENT_ID and YT_CLIENT_SECRET in .env first (see docs/UPLOADS.md)');
+  const args = parseArgs();
+  const cfg = channel(typeof args.channel === 'string' ? args.channel : undefined);
+  const P = cfg.youtube;
+  const clientId = env(`${P}_CLIENT_ID`);
+  const clientSecret = env(`${P}_CLIENT_SECRET`);
+  if (!clientId || !clientSecret) throw new Error(`Set ${P}_CLIENT_ID and ${P}_CLIENT_SECRET in .env first (see docs/UPLOADS.md)`);
+  console.log(`Channel "${cfg.id}" (${cfg.name}) — credentials ${P}_*`);
 
   const verifier = b64url(crypto.randomBytes(48));
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
@@ -82,8 +88,8 @@ async function main() {
   });
   const body = (await res.json()) as {refresh_token?: string; scope?: string; error?: string; error_description?: string};
   if (!res.ok || !body.refresh_token) throw new Error(`token exchange failed: ${body.error ?? res.status} ${body.error_description ?? '(no refresh_token returned)'}`);
-  setEnvValue('YT_REFRESH_TOKEN', body.refresh_token);
-  console.log(`Saved YT_REFRESH_TOKEN to .env (scopes: ${body.scope}).`);
+  setEnvValue(`${P}_REFRESH_TOKEN`, body.refresh_token);
+  console.log(`Saved ${P}_REFRESH_TOKEN to .env (scopes: ${body.scope}).`);
 
   // Show which channel we are connected to.
   const tok = await fetch('https://oauth2.googleapis.com/token', {

@@ -1,5 +1,5 @@
 import React from 'react';
-import {media, usePoll, type RunState, type RunSummary, type Stats} from './api';
+import {LANG_LABEL, TYPE_LABEL, media, usePoll, type RunState, type RunSummary, type Stats} from './api';
 import {Markdown} from './Panel';
 
 /** Review queue: watch everything, then approve (publish) in one click. */
@@ -30,7 +30,7 @@ export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown
           return (
             <div key={v.name} className={`card ${key === 'long' ? '' : 'short'}`}>
               <h3>{key}</h3>
-              <video src={`${media(s.date, `out/${v.name}`)}?v=${v.mtime}`} controls preload="metadata" poster={key === 'long' && thumb ? `${media(s.date, 'out/thumbnail.jpg')}?v=${thumb.mtime}` : undefined} />
+              <video src={`${media(s.key, `out/${v.name}`)}?v=${v.mtime}`} controls preload="metadata" poster={key === 'long' && thumb ? `${media(s.key, 'out/thumbnail.jpg')}?v=${thumb.mtime}` : undefined} />
               <p>{meta}</p>
               {yt[key] && (
                 <a href={yt[key].url} target="_blank" rel="noreferrer">
@@ -41,15 +41,15 @@ export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown
             </div>
           );
         })}
-        {!vids.length && <p className="muted">Nothing rendered yet for {s.date}.</p>}
+        {!vids.length && <p className="muted">Nothing rendered yet for {s.key}.</p>}
       </div>
     </>
   );
 };
 
 /** History + YouTube views per video. */
-export const History: React.FC<{onOpen: (date: string) => void; insights?: string}> = ({onOpen, insights}) => {
-  const data = usePoll<{runs: RunSummary[]; stats: Stats & {error?: string}}>('/api/runs', 60_000);
+export const History: React.FC<{onOpen: (run: string) => void; insights?: string; channel?: string}> = ({onOpen, insights, channel}) => {
+  const data = usePoll<{runs: RunSummary[]; stats: Stats & {error?: string}}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 60_000);
   if (!data) return <div className="page muted">loading…</div>;
   const stat = (id?: string) => (id && data.stats[id] ? data.stats[id] : undefined);
   const totals = data.runs.reduce(
@@ -93,7 +93,7 @@ export const History: React.FC<{onOpen: (date: string) => void; insights?: strin
           <thead>
             <tr>
               <th />
-              <th>date</th>
+              <th>run</th>
               <th>title</th>
               <th>state</th>
               <th>long</th>
@@ -105,9 +105,14 @@ export const History: React.FC<{onOpen: (date: string) => void; insights?: strin
               const long = r.youtube.long;
               const ls = stat(long?.videoId);
               return (
-                <tr key={r.date} style={{cursor: 'pointer'}} onClick={() => onOpen(r.date)}>
-                  <td>{r.hasThumb && <img src={media(r.date, 'out/thumbnail.jpg')} style={{width: 96, borderRadius: 6}} />}</td>
-                  <td>{r.date}</td>
+                <tr key={r.key} style={{cursor: 'pointer'}} onClick={() => onOpen(r.key)}>
+                  <td>{r.hasThumb && <img src={media(r.key, 'out/thumbnail.jpg')} style={{width: 96, borderRadius: 6}} />}</td>
+                  <td>
+                    {r.date}
+                    <div className="muted">
+                      {TYPE_LABEL[r.contentType] ?? r.contentType} · {LANG_LABEL[r.lang] ?? r.lang}
+                    </div>
+                  </td>
                   <td>
                     {r.title}
                     <div className="muted">{r.format}</div>

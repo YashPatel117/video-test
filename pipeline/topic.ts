@@ -10,18 +10,22 @@
  * which story makes a strong, factual, evergreen-ish explainer. Falls back to the
  * highest score (then an evergreen idea) if Claude is unavailable.
  *
- * Usage: npm run stage:topic -- [--date YYYY-MM-DD] [--topic "manual topic"] [--force] [--no-llm]
- * Env:   CHANNEL_NICHE (default space-science), YT_API_KEY (optional), TOPIC_MODEL (default sonnet)
+ * The run's content type (run.json) chooses the sources + pick rules (pipeline/niches.ts). Manual runs (topicInput in
+ * run.json, or --topic) skip the feeds: the typed scenario becomes the topic and the research stage digs in.
+ *
+ * Usage: npm run stage:topic -- --run <channel>/<id> [--topic "manual topic"] [--force] [--no-llm]
+ * Env:   YT_API_KEY (optional), TOPIC_MODEL (default sonnet)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import {extractJson, runClaude} from './lib/claude';
 import {createLogger, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
-import {fetchFeed} from './lib/feeds';
+import {fetchFeed, type FeedItem} from './lib/feeds';
 import {findRepeat, recentRuns, similarity} from './lib/history';
 import {getJson} from './lib/http';
 import {keywordHits, nicheConfig, type NicheConfig} from './niches';
+import type {RunMeta} from './lib/runs';
 
 export type Candidate = {
   title: string;
@@ -38,6 +42,8 @@ export type Candidate = {
 export type TopicFile = {
   date: string;
   niche: string;
+  contentType?: string;
+  lang?: string;
   /** What the video is about (one line). */
   topic: string;
   /** The specific angle / question the video answers. */
@@ -51,9 +57,22 @@ export type TopicFile = {
 
 const DAY = 86_400_000;
 
+/** Wikipedia "On this day" (REST, no key): anniversaries of notable events → feed items. */
+async function onThisDay(urlTemplate: string): Promise<FeedItem[]> {
+  const now = new Date();
+  const url = urlTemplate.replace('{MM}', String(now.getMonth() + 1).padStart(2, '0')).replace('{DD}', String(now.getDate()).padStart(2, '0'));
+  const {data} = await getJson<{events?: {text: string; year: number; pages?: {title: string; extract?: string; content_urls?: {desktop?: {page?: string}}}[]}[]}>(url);
+  return (data.events ?? []).map((e) => ({
+    title: `${e.year}: ${e.text}`,
+    link: e.pages?.[0]?.content_urls?.desktop?.page ?? '',
+    summary: (e.pages?.[0]?.extract ?? '').slice(0, 400),
+    extra: {},
+  }));
+}
+
 async function gatherFeeds(cfg: NicheConfig, log: (m: string) => void, errors: string[]): Promise<Candidate[]> {
   const out: Candidate[] = [];
-  const results = await Promise.allSettled(cfg.feeds.map(async (f) => ({f, items: await fetchFeed(f.url)})));
+  const results = await Promise.allSettled(cfg.feeds.map(async (f) => ({f, items: f.kind === 'onthisday' ? await onThisDay(f.url) : await fetchFeed(f.url)})));
   results.forEach((r, i) => {
     const f = cfg.feeds[i];
     if (r.status === 'rejected') {
@@ -67,10 +86,11 @@ async function gatherFeeds(cfg: NicheConfig, log: (m: string) => void, errors: s
       const text = `${it.title} ${news.join(' ')} ${f.niche ? it.summary : ''}`;
       const hits = keywordHits(cfg, text);
       if (!f.niche && hits.length === 0) continue;
-      if (it.date && Date.now() - it.date.getTime() > 7 * DAY) continue;
-      const ageDays = it.date ? (Date.now() - it.date.getTime()) / DAY : 3;
+      const maxAge = f.maxAgeDays ?? 7;
+      if (it.date && Date.now() - it.date.getTime() > maxAge * DAY) continue;
+      const ageDays = it.date ? (Date.now() - it.date.getTime()) / DAY : maxAge / 2;
       const traffic = Number((it.extra['ht:approx_traffic']?.[0] ?? '').replace(/[^0-9]/g, '')) || 0;
-      const score = f.weight * (1 + Math.min(hits.length, 4) * 0.25) * Math.max(0.4, 1 - ageDays / 7) + (traffic ? Math.log10(traffic) * 0.2 : 0);
+      const score = f.weight * (1 + Math.min(hits.filter((h) => h !== '*').length, 4) * 0.25) * Math.max(0.4, 1 - ageDays / maxAge) + (traffic ? Math.log10(traffic) * 0.2 : 0);
       out.push({
         title: news.length ? `${it.title} — ${news[0]}` : it.title,
         summary: (news.slice(1, 3).join(' · ') || it.summary).slice(0, 300),
@@ -154,19 +174,19 @@ function insightsBrief(): string {
   return `What our analytics say so far (use it, but it may be low-confidence):\n${md}\n\n`;
 }
 
-async function pickWithClaude(cfg: NicheConfig, niche: string, cands: Candidate[], date: string): Promise<Pick> {
-  const recent = recentRuns(15, date);
+async function pickWithClaude(cfg: NicheConfig, meta: RunMeta, cands: Candidate[]): Promise<Pick> {
+  const recent = recentRuns(15, meta.id, {channel: meta.channel, contentType: meta.contentType});
+  const audience = meta.lang === 'hi' ? 'The video will be narrated in Hindi for an Indian audience — prefer stories that matter to Indian viewers (world stories are fine if Indians care about them).' : 'The video is in English for a global audience (India is a big part of it).';
   const list = cands
     .map((c, i) => `${i}. [${c.source}${c.alsoIn ? ` +${c.alsoIn.length} more` : ''}] ${c.title}${c.summary ? `\n   ${c.summary}` : ''}`)
     .join('\n');
-  const prompt = `You choose today's video topic for a faceless YouTube channel about ${cfg.label} (niche "${niche}").
-The video is a 6-10 minute narrated explainer plus 3-4 Shorts, made only from NASA / Wikimedia Commons footage, 3D renders and graphics.
+  const prompt = `You choose today's video topic for a faceless YouTube channel. Content type: ${meta.contentType} — ${cfg.label}.
+The video is a 6-10 minute narrated video plus 3-4 Shorts, made from public-domain / Creative-Commons images, footage, maps, 3D renders and graphics.
+${audience}
 
 Pick the ONE candidate that makes the best video:
-- strong curiosity for a general audience (not only enthusiasts); a clear question the video can answer
-- enough solid, verifiable facts for ~1,200 words; avoid thin, speculative, personal, political or celebrity stories
-- visualizable with space agency footage / 3D (rockets, planets, telescopes, sky), not depending on one copyrighted photo
-- not a repeat of a recent video (below); a trending story is better only if the above still holds
+${cfg.pickRules}
+- not a repeat of a recent video (below)
 
 ${insightsBrief()}Recent videos (do not repeat these topics):
 ${recent.length ? recent.map((r) => `- ${r.date}: ${r.title} (${r.topic})`).join('\n') : '- none yet'}
@@ -175,7 +195,7 @@ Candidates:
 ${list}
 
 Reply with ONLY a JSON object, no prose:
-{"index": <candidate number>, "topic": "<what the video is about, <= 90 chars>", "angle": "<the specific question/story the video answers, 1 sentence>", "why": "<1 sentence>"}`;
+{"index": <candidate number>, "topic": "<what the video is about, <= 90 chars, in English>", "angle": "<the specific question/story the video answers, 1 sentence>", "why": "<1 sentence>"}`;
   const res = await runClaude(prompt, {tools: [], model: env('TOPIC_MODEL') ?? 'sonnet', timeoutMs: 5 * 60_000});
   const p = extractJson(res.text) as Partial<Pick>;
   if (typeof p.index !== 'number' || !cands[p.index] || typeof p.topic !== 'string' || !p.topic.trim()) {
@@ -186,11 +206,12 @@ Reply with ONLY a JSON object, no prose:
 
 async function main() {
   const args = parseArgs();
-  const {date, runDir} = resolveRun(args);
+  const {date, runDir, meta} = resolveRun(args);
   const out = path.join(runDir, 'topic.json');
   const log = createLogger(path.join(runDir, 'log.txt'));
-  const niche = env('CHANNEL_NICHE') ?? 'space-science';
-  const cfg = nicheConfig(niche);
+  const niche = meta.contentType;
+  const cfg = nicheConfig(meta.contentType);
+  const manual = typeof args.topic === 'string' ? args.topic : meta.topicInput;
 
   if (fs.existsSync(out) && !args.force && typeof args.topic !== 'string') {
     const t = JSON.parse(fs.readFileSync(out, 'utf8')) as TopicFile;
@@ -198,18 +219,19 @@ async function main() {
     return;
   }
 
-  const base = {date, niche, candidates: [] as Candidate[], errors: [] as string[]};
+  const base = {date, niche, contentType: meta.contentType, lang: meta.lang, candidates: [] as Candidate[], errors: [] as string[]};
   let result: TopicFile | undefined;
 
-  if (typeof args.topic === 'string') {
-    result = {...base, topic: args.topic, angle: typeof args.angle === 'string' ? args.angle : '', why: 'set manually', pickedBy: 'manual'};
+  if (manual) {
+    // The research stage expands the scenario into facts + sources.
+    result = {...base, topic: manual, angle: typeof args.angle === 'string' ? args.angle : '', why: 'set manually', pickedBy: 'manual'};
   } else {
-    log.info(`topic: gathering candidates for "${niche}"`);
+    log.info(`topic: gathering ${meta.contentType} candidates (${meta.lang})`);
     const raw = [...(await gatherFeeds(cfg, log.info, base.errors)), ...(await gatherYouTube(cfg, log.info, base.errors))];
     for (const e of base.errors) log.warn(`topic source failed: ${e}`);
     const fresh = cluster(raw).filter((c) => {
-      const rep = findRepeat(c.title);
-      return !rep || rep.date === date;
+      const rep = findRepeat(c.title, 120, 0.6, meta.contentType);
+      return !rep || rep.runId === meta.id;
     });
     const top = fresh.slice(0, 30);
     base.candidates = top;
@@ -217,7 +239,7 @@ async function main() {
 
     if (top.length && !args['no-llm']) {
       try {
-        const p = await pickWithClaude(cfg, niche, top, date);
+        const p = await pickWithClaude(cfg, meta, top);
         result = {...base, topic: p.topic, angle: p.angle, why: p.why, pickedBy: 'claude', source: top[p.index]};
       } catch (e) {
         log.warn(`topic: Claude pick failed (${(e as Error).message.slice(0, 200)}); using top score`);
@@ -226,14 +248,14 @@ async function main() {
     result ??= top.length
       ? {...base, topic: top[0].title, angle: '', why: `highest score (${top[0].score})`, pickedBy: 'score', source: top[0]}
       : (() => {
-          const idea = cfg.evergreen.find((t) => !findRepeat(t, 365)) ?? cfg.evergreen[0];
+          const idea = cfg.evergreen.find((t) => !findRepeat(t, 365, 0.6, meta.contentType)) ?? cfg.evergreen[0];
           log.warn('topic: no usable candidates; using an evergreen idea');
           return {...base, topic: idea, angle: '', why: 'no fresh candidates', pickedBy: 'evergreen' as const};
         })();
   }
 
-  const rep = findRepeat(`${result.topic} ${result.angle}`);
-  if (rep && rep.date !== date) log.warn(`topic: similar to ${rep.date} "${rep.title}"`);
+  const rep = findRepeat(`${result.topic} ${result.angle}`, 120, 0.6, meta.contentType);
+  if (rep && rep.runId !== meta.id) log.warn(`topic: similar to ${rep.date} "${rep.title}"`);
 
   fs.mkdirSync(runDir, {recursive: true});
   fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n');

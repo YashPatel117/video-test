@@ -9,6 +9,8 @@ import type {AssetsManifest} from './run';
 import type {VideoResource} from './youtube';
 
 const YT_DESC_MAX_BYTES = 5000;
+/** YouTube category per content type: 28 Science & Technology, 27 Education, 25 News & Politics. */
+const CATEGORY: Record<string, string> = {space: '28', history: '27', news: '25'};
 const YT_TAGS_MAX_CHARS = 500;
 const IG_CAPTION_MAX = 2200;
 
@@ -94,7 +96,7 @@ export function longVideoResource(plan: Plan, assets?: AssetsManifest): VideoRes
       title: ytSafe(plan.long.title).slice(0, 100),
       description: desc,
       tags: fitTags(plan.long.tags),
-      categoryId: '28', // Science & Technology
+      categoryId: CATEGORY[plan.contentType] ?? '28',
       defaultLanguage: plan.language,
       defaultAudioLanguage: plan.language,
     },
@@ -104,7 +106,12 @@ export function longVideoResource(plan: Plan, assets?: AssetsManifest): VideoRes
 
 const footageLine = (assets?: AssetsManifest) => {
   const providers = new Set(Object.values(assets?.items ?? {}).map((a) => a.provider));
-  const parts = [providers.has('nasa') ? 'NASA (NASA does not endorse this video)' : '', providers.has('commons') ? 'Wikimedia Commons' : ''].filter(Boolean);
+  const parts = [
+    providers.has('nasa') ? 'NASA (NASA does not endorse this video)' : '',
+    providers.has('commons') ? 'Wikimedia Commons' : '',
+    providers.has('met') ? 'The Met Open Access' : '',
+    providers.has('openverse') ? 'Openverse (CC)' : '',
+  ].filter(Boolean);
   return parts.length ? `Footage: ${parts.join(', ')}. Full credits in the long video's description.` : '';
 };
 
@@ -117,7 +124,7 @@ export function shortVideoResource(plan: Plan, shortId: string, longVideoId: str
       title: (title.length + 8 <= 100 ? `${title} #Shorts` : title).slice(0, 100),
       description: desc.slice(0, 4900),
       tags: fitTags(plan.long.tags),
-      categoryId: '28',
+      categoryId: CATEGORY[plan.contentType] ?? '28',
       defaultLanguage: plan.language,
       defaultAudioLanguage: plan.language,
     },

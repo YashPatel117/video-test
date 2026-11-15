@@ -161,3 +161,10 @@ th { color: var(--muted); font-weight: 400; letter-spacing: .08em; }
 .toast { position: fixed; bottom: 170px; right: 20px; background: var(--panel); border: 1px solid var(--accent); padding: 10px 14px; border-radius: 10px; z-index: 50; max-width: 380px; }
 .muted { color: var(--muted); }
 .stat { font-family: var(--display); font-size: 22px; font-weight: 700; }
+
+/* new-run modal */
+.modal { position: fixed; inset: 0; background: rgba(5,8,18,.72); display: grid; place-items: center; z-index: 60; padding: 16px; }
+.modal-body { width: min(620px, 100%); }
+.field { display: block; margin: 10px 0; }
+.field > span { display: block; color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 6px; }
+textarea { width: 100%; font-family: var(--mono); font-size: 13px; color: var(--text); background: #0f1630; border: 1px solid var(--line2); border-radius: 8px; padding: 10px; resize: vertical; }

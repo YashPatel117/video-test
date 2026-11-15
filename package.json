@@ -17,6 +17,7 @@
     "preview": "tsx pipeline/tools/preview-stills.ts",
     "typecheck": "tsc --noEmit",
     "stage:topic": "tsx pipeline/topic.ts",
+    "stage:research": "tsx pipeline/research.ts",
     "stage:plan": "tsx pipeline/plan.ts",
     "stage:assets": "tsx pipeline/assets.ts",
     "stage:voice": "tsx pipeline/voice.ts",

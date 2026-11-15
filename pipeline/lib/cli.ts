@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {CaptionsFileSchema, PlanSchema, lintPlan, type CaptionsFile, type Plan} from '../schema';
 import {loadEnv} from './env';
+import {readRunMeta, resolveRunDir, runKey, type RunMeta} from './runs';
 
 // Every stage imports this module: load .env here so settings read via process.env
 // (RENDER_GL, RENDER_CONCURRENCY, CHANNEL_NAME, PYTHON, ...) work, not only those read via env().
@@ -27,21 +28,20 @@ export function parseArgs(argv = process.argv.slice(2)): Record<string, string |
 
 export const ROOT = process.cwd();
 
-/** Resolves the plan path from --plan or --date (runs/<date>/plan.json). */
+/** Resolves the plan path: --plan <file>, or the run's plan.json (--run channel/id, or --date for the default channel). */
 export function resolvePlanPath(args: Record<string, string | true>): string {
   if (typeof args.plan === 'string') return path.resolve(ROOT, args.plan);
-  if (typeof args.date === 'string') return path.join(ROOT, 'runs', args.date, 'plan.json');
-  throw new Error('Pass --plan <path/to/plan.json> or --date YYYY-MM-DD');
+  return path.join(resolveRunDir(args), 'plan.json');
 }
 
 /** Today's date on this machine's clock, YYYY-MM-DD. */
 export const todayLocal = () => new Date().toLocaleDateString('en-CA');
 
-/** --date (validated) or today; plus its run dir. For stages that run before plan.json exists. */
-export function resolveRun(args: Record<string, string | true>): {date: string; runDir: string} {
-  const date = typeof args.date === 'string' ? args.date : todayLocal();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD (got "${date}")`);
-  return {date, runDir: path.join(ROOT, 'runs', date)};
+/** The run a stage works on (see lib/runs.ts): its folder, metadata, and the run key for log hints. */
+export function resolveRun(args: Record<string, string | true>): {date: string; runDir: string; meta: RunMeta; key: string} {
+  const runDir = resolveRunDir(args);
+  const meta = readRunMeta(runDir);
+  return {date: meta.date, runDir, meta, key: runKey(meta)};
 }
 
 export function createLogger(logFile: string) {

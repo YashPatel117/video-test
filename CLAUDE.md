@@ -71,7 +71,7 @@ If a stage fails, rerun only that stage.
 ```
 
 ## Conventions
-- Every stage: `npm run stage:<name> -- --date=YYYY-MM-DD`; `npm run daily` runs all in order.
+- Every stage: `npm run stage:<name> -- --run <channel>/<run-id>`; `npm run daily` runs all in order (see top of status).
 - Validate `plan.json` with **zod** before rendering.
 - Remotion compositions take the plan as `inputProps`; durations are computed from audio length, not hardcoded.
 - Shorts are built from the **same plan** (`plan.shorts[]` references scene ids) — re-layout to 9:16, bigger captions, hook in first 2s.
@@ -83,11 +83,42 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
+**Channels, content types, languages (2026-11-15) — read this first.**
+- Runs are no longer one-per-date. A run = channel + content type + language:
+  `runs/<channel>/<YYYY-MM-DD>-<type>-<lang>[-N]/` with `run.json` (`lib/runs.ts`). Run key: `main/2026-11-15-history-hi`.
+  Every stage takes `--run <key>` (or `--plan`; `--date D` still resolves when that day has exactly one run).
+  Channels: `data/channels.json` (only `main` for now; `youtube` = credentials prefix, e.g. YT → YT_CLIENT_ID…).
+- Content types `space | history | news`, languages `en | hi`. No schedule — the owner starts runs manually:
+  `npm run daily -- --type history --lang hi [--topic "scenario"] [--skip-upload]` or dashboard "+ new run".
+- Topic: auto (per-type sources + pick rules in `pipeline/niches.ts`: space = NASA/ScienceDaily/Reddit/Trends;
+  history = Wikipedia "On this day" REST + Reddit + Trends; news = Google News RSS en-IN / hi-IN / world + Trends
+  (down-weighted) + Reddit) or manual (`run.json.topicInput`).
+- New stage **research** (`pipeline/research.ts`, after topic): `claude -p` (RESEARCH_MODEL, default sonnet,
+  WebSearch/WebFetch) → `research.json` (summary, storyBeats, keyFacts with source URLs, timeline, numbers, quotes,
+  disputed, imageIdeas, sources; zod + one fix retry). The planner writes only from it.
+- Narration: `docs/styles/narration.md` (writing for TTS: rhythm, pauses, cliffhangers) + `docs/styles/<type>.md` +
+  `docs/styles/hindi.md` go into the planner prompt. Scenes have `pace` (slow 0.9× / normal / fast 1.08×; `PACE_SPEED`
+  in schema; part of the voice hash only when not normal). `py/tts_kokoro.py` synthesizes sentence by sentence with
+  pauses (. । 0.32 s, ? ! 0.4 s, … 0.55 s). Plans need ≥ 3 paced scenes.
+- Hindi: Kokoro lang "h", voices hf_alpha / hf_beta / hm_omega / hm_psi (read Devanagari; verified by Whisper
+  round-trip). Narration must be all Devanagari (planner check). Captions: faster-whisper multilingual `small`
+  (WHISPER_MODEL_HI), alignment on a Devanagari consonant skeleton (marks/nukta/vowel signs dropped), digits as
+  single tokens; caption warn threshold 45 % for hi (85 % en). Font fallback Hind (Devanagari) in `lib/fonts.ts`.
+- Images: providers per type (assets.ts): space NASA+Commons; history Commons (maps/portraits allowed via
+  `providerContext`) + **The Met Open Access** (v1.1 search — v1 retired 2026-10-01) + **Openverse** (was HTTP 504 on
+  2026-11-15, skipped on failure); news Commons + Openverse. AI fallback: local ComfyUI, else **Cloudflare Workers AI
+  FLUX schnell** (free 10k neurons/day ≈ 170 images; CF_ACCOUNT_ID + CF_API_TOKEN) for ai_image scenes AND for stock
+  scenes with no archive match (illustration style; news never photorealistic; marked ai → synthetic-media flag).
+- YouTube category per type (28 / 27 Education / 25 News). learn + insights segment by content type and language.
+- Dashboard: channel selector, run picker (date · type · lang · ✎ manual · title), "+ new run" form, RESEARCHER robot
+  (11 rooms, 4-column snake, view box auto-fitted in `agents.ts`). API keyed by run (`/api/run/:ch/:id`,
+  `/api/events?run=`, `/media/:ch/:id/…`, action "new" creates the run server-side and returns its key).
+
 **Moving production to the Windows PC (2026-11-14): read `docs/WINDOWS.md` first** — setup, verification order,
 and the Windows code paths that have never run yet (scheduler, toast, claude.cmd spawn, taskkill).
 
 **Phase 8 (learning loop) — done, awaiting review (2026-11-14). All 8 phases built.** Instagram skipped for now
-(no Business/Creator account). Daily run scheduled at 22:00 (launchd). Branch `phases-4-6` (main = Phases 1-3).
+(no Business/Creator account). No schedule (removed 2026-11-15 — runs are started manually). Branch `phases-4-6` (main = Phases 1-3).
 
 Phase 8 — learning loop:
 - `stage:learn` (`pipeline/learn.ts`, 10th stage of `daily`, after upload; analytics errors only warn): joins every

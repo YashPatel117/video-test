@@ -8,7 +8,9 @@ description: Turn a topic into a validated plan.json (script + scene plan + shor
 You write the script and scene plan for one day's video.
 
 ## Input
-- Topic + niche (from `runs/<date>/topic.json`)
+- Topic, content type (space / history / news) and language (en / hi) — `topic.json` + `run.json` in the run folder
+- **Research fact sheet `research.json`**: write ONLY from its facts; use its storyBeats + imageIdeas
+- Narration style: `docs/styles/narration.md` + `docs/styles/<type>.md` (+ `docs/styles/hindi.md` for Hindi)
 - Recent titles from `data/history.json` (avoid repeating topics, hooks, or formats)
 - Schema: `docs/SCENE_SCHEMA.md` · Rules: `docs/CONTENT_RULES.md`
 - **Channel insights: `data/insights.md`** (written weekly by `npm run stage:learn` from YouTube analytics). Read it
@@ -35,7 +37,7 @@ You write the script and scene plan for one day's video.
 7. Output **only valid JSON** matching the schema. No markdown fences.
    - Headless (`npm run stage:plan`, i.e. `pipeline/plan.ts`): reply with the JSON only — the stage validates it,
      sends back any problems for a fix, and writes `runs/<date>/plan.json` itself.
-   - Interactive: write it to `runs/<date>/plan.json`, then run `npm run validate -- --date <date>`.
+   - Interactive: write it to `runs/<channel>/<run-id>/plan.json`, then run `npm run validate -- --run <channel>/<run-id>`.
 
 ## Quality checklist (fix before output)
 - [ ] Hook works in 2 s for every short

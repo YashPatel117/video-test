@@ -21,7 +21,8 @@ import {ROOT, createLogger, parseArgs, resolveRun, todayLocal} from './lib/cli';
 import {env} from './lib/env';
 import {readHistory} from './lib/history';
 import {loadForRender, readJson} from './lib/run';
-import {youtubeConfigured} from './lib/youtube';
+import {channel, listRuns, runDirOf} from './lib/runs';
+import {useYoutubeChannel, youtubeConfigured} from './lib/youtube';
 
 export const ANALYTICS_FILE = path.join(ROOT, 'data', 'analytics.json');
 export const INSIGHTS_FILE = path.join(ROOT, 'data', 'insights.md');
@@ -29,6 +30,10 @@ export const INSIGHTS_FILE = path.join(ROOT, 'data', 'insights.md');
 export type VideoRecord = {
   videoId: string;
   date: string;
+  channel?: string;
+  runId?: string;
+  contentType?: string;
+  lang?: string;
   key: string; // long | short id
   kind: 'long' | 'short';
   title: string;
@@ -56,11 +61,11 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDat
 
 /** Every uploaded video, joined with how it was made. */
 function collectVideos(): VideoRecord[] {
-  const runs = path.join(ROOT, 'runs');
-  const hist = new Map(readHistory().runs.map((r) => [r.date, r]));
+  const hist = new Map(readHistory().runs.map((r) => [r.runId ?? r.date, r]));
   const out: VideoRecord[] = [];
-  for (const date of fs.existsSync(runs) ? fs.readdirSync(runs).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) : []) {
-    const dir = path.join(runs, date);
+  for (const meta of listRuns()) {
+    const dir = runDirOf(meta.channel, meta.id);
+    const date = meta.date;
     const up = readJson<{youtube?: Record<string, {videoId: string; url: string}>}>(path.join(dir, 'upload.json'));
     if (!up?.youtube || !Object.keys(up.youtube).length || !fs.existsSync(path.join(dir, 'plan.json'))) continue;
     let plan;
@@ -69,7 +74,7 @@ function collectVideos(): VideoRecord[] {
     } catch {
       continue;
     }
-    const h = hist.get(date);
+    const h = hist.get(meta.id);
     const topicSource = readJson<{source?: {source: string}; pickedBy?: string}>(path.join(dir, 'topic.json'));
     for (const [key, v] of Object.entries(up.youtube)) {
       const short = plan.shorts.find((s) => s.id === key);
@@ -77,6 +82,10 @@ function collectVideos(): VideoRecord[] {
       out.push({
         videoId: v.videoId,
         date,
+        channel: meta.channel,
+        runId: meta.id,
+        contentType: meta.contentType,
+        lang: meta.lang,
         key,
         kind: key === 'long' ? 'long' : 'short',
         title: key === 'long' ? plan.long.title : short?.title ?? key,
@@ -179,6 +188,8 @@ function buildSummary(file: AnalyticsFile) {
     const g = vs.filter((v) => v.kind === kind);
     return {
       count: g.length,
+      byContentType: aggregate(g, (v) => v.contentType),
+      byLanguage: aggregate(g, (v) => v.lang),
       byFormat: aggregate(g, (v) => v.format),
       byHookStyle: aggregate(g, (v) => hookStyle(v.hook)),
       byPalette: aggregate(g, (v) => v.palette),
@@ -190,6 +201,8 @@ function buildSummary(file: AnalyticsFile) {
       videos: g
         .map((v) => ({
           date: v.date,
+          contentType: v.contentType,
+          lang: v.lang,
           title: v.title,
           hook: v.hook,
           format: v.format,
@@ -236,7 +249,7 @@ ${vs
     return;
   }
 
-  const prompt = `You analyse a faceless YouTube channel about ${env('CHANNEL_NICHE') ?? 'space-science'} that publishes one long video (6-10 min) and 3-4 Shorts per day, all made by an automated pipeline.
+  const prompt = `You analyse a faceless YouTube channel that publishes space-science, history and news / current-affairs videos in English and Hindi (each run: one long video of 6-10 min + 3-4 Shorts), all made by an automated pipeline.
 Below are aggregated performance numbers (views from the Data API; avgViewPct / retention from YouTube Analytics where available; retention values are % of starting viewers still watching at that point of the video).
 
 Write data/insights.md for the script planner, in Markdown, max 350 words:
@@ -245,7 +258,7 @@ Write data/insights.md for the script planner, in Markdown, max 350 words:
 ## What to avoid — 2-4 bullets with numbers
 ## Next experiment — ONE concrete variable to test in the next runs (e.g. hook style in Shorts, format, length) and how
 ## Confidence — one line: how much data, what is still noise
-Rules: only claim a pattern when n ≥ 3 per group AND the difference is large (≥ 30% in median views or ≥ 10 points in view %); otherwise say it is unclear. Separate long videos and Shorts. Never suggest clickbait, misleading titles or repeating the same template every day (YouTube penalises mass-produced content). Output only the Markdown.
+Rules: only claim a pattern when n ≥ 3 per group AND the difference is large (≥ 30% in median views or ≥ 10 points in view %); otherwise say it is unclear. Separate long videos and Shorts. Compare content types (space / history / news) and languages (en / hi) when there is data: which earns the most views and watch time is the most important question for the channel owner. Never suggest clickbait, misleading titles or repeating the same template every day (YouTube penalises mass-produced content). Output only the Markdown.
 
 Date: ${todayLocal()} (looking at the last ${days} days of changes, all-time data below)
 DATA:
@@ -258,8 +271,9 @@ ${JSON.stringify(summary, null, 1)}`;
 
 async function main() {
   const args = parseArgs();
-  const {runDir} = resolveRun(args);
+  const {runDir, meta} = resolveRun(args);
   const log = createLogger(path.join(runDir, 'log.txt'));
+  useYoutubeChannel(channel(meta.channel).youtube);
   if (!youtubeConfigured()) {
     log.warn('learn: skipped — YouTube credentials not set (docs/UPLOADS.md)');
     return;

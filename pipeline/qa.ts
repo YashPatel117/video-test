@@ -66,11 +66,12 @@ async function checkThumbnail(file: string): Promise<Check[]> {
   ];
 }
 
-function checkInputs(runDir: string): Check[] {
+function checkInputs(runDir: string, language: string): Check[] {
+  const minMatch = language === 'hi' ? 0.45 : 0.85;
   const c: Check[] = [];
   const cap = readJson<Record<string, {match: number}>>(path.join(runDir, 'captions.qa.json'));
   if (cap) {
-    const low = Object.entries(cap).filter(([, v]) => v.match < 0.85);
+    const low = Object.entries(cap).filter(([, v]) => v.match < minMatch);
     const avg = Object.values(cap).reduce((s, v) => s + v.match, 0) / Math.max(1, Object.keys(cap).length);
     c.push({name: 'captions', level: low.length ? 'warn' : 'ok', detail: `avg match ${(avg * 100).toFixed(1)}%${low.length ? `; low: ${low.map(([k, v]) => `${k} ${(v.match * 100).toFixed(0)}%`).join(', ')}` : ''}`});
   } else c.push({name: 'captions', level: 'warn', detail: 'no captions.qa.json'});
@@ -90,7 +91,7 @@ async function main() {
   files['long.mp4'] = await checkVideo(path.join(out, 'long.mp4'), 'long');
   for (const sh of plan.shorts) files[`short-${sh.id}.mp4`] = await checkVideo(path.join(out, `short-${sh.id}.mp4`), 'short');
   files['thumbnail.jpg'] = await checkThumbnail(path.join(out, 'thumbnail.jpg'));
-  files['inputs'] = checkInputs(runDir);
+  files['inputs'] = checkInputs(runDir, plan.language);
 
   let errors = 0;
   let warnings = 0;

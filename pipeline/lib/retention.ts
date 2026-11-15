@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {ROOT} from './cli';
+import {listRuns, runDirOf} from './runs';
 
 const HEAVY_KEEP = new Set(['assets.json']);
 
@@ -15,15 +15,13 @@ function dirSize(p: string): number {
   return fs.readdirSync(p).reduce((n, f) => n + dirSize(path.join(p, f)), 0);
 }
 
-/** Strips media from runs older than `days`. Returns bytes freed. */
+/** Strips media from runs older than `days` (all channels). Returns bytes freed. */
 export function pruneRuns(days: number, today: string): number {
-  const runsDir = path.join(ROOT, 'runs');
-  if (!fs.existsSync(runsDir)) return 0;
   const cutoff = new Date(new Date(`${today}T00:00:00`).getTime() - days * 86_400_000).toLocaleDateString('en-CA');
   let freed = 0;
-  for (const d of fs.readdirSync(runsDir)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= cutoff) continue;
-    const run = path.join(runsDir, d);
+  for (const r of listRuns()) {
+    if (r.date >= cutoff) continue;
+    const run = runDirOf(r.channel, r.id);
     const targets = [path.join(run, '.render-public'), path.join(run, 'out', 'preview')];
     const out = path.join(run, 'out');
     if (fs.existsSync(out)) for (const f of fs.readdirSync(out)) if (f.endsWith('.mp4')) targets.push(path.join(out, f));

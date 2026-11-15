@@ -15,7 +15,77 @@
         "Earth May Have Brewed Its Own Oceans",
         "Could Every Rocky Planet Make Its Own Water?"
       ],
-      "source": "https://www.sciencedaily.com/releases/2026/11/261110042549.htm"
+      "source": "https://www.sciencedaily.com/releases/2026/11/261110042549.htm",
+      "channel": "main",
+      "runId": "2026-11-13-space-en",
+      "contentType": "space",
+      "lang": "en"
+    },
+    {
+      "date": "2026-11-14",
+      "topic": "NASA's Perseverance confirms a key ingredient for life hidden in ancient Mars rocks",
+      "title": "NASA Found Organic Carbon on Mars. 4 Myths About What It Means",
+      "format": "myth-vs-fact",
+      "palette": "ember",
+      "captionStyle": "pop",
+      "musicMood": "ambient",
+      "voiceId": "am_michael",
+      "hook": "NASA's Perseverance rover just confirmed complex organic carbon hidden inside ancient Mars rocks. Within hours, headlines were asking whether we had found life. Not quite.",
+      "shorts": [
+        "Did NASA Just Find Life on Mars?",
+        "How Did Carbon Survive on the Surface of Mars?",
+        "The Mars Rock Waiting to Be Tested for Life"
+      ],
+      "source": "https://www.sciencedaily.com/releases/2026/11/261111005908.htm",
+      "experiment": "shorts: 2 question hooks (short1, short2) vs 1 statement hook (short3), each short covering a distinct sub-question, with format, voice and length kept similar",
+      "channel": "main",
+      "runId": "2026-11-14-space-en",
+      "contentType": "space",
+      "lang": "en"
+    },
+    {
+      "date": "2026-11-15",
+      "topic": "A giant icy world beyond Pluto could be our sixth dwarf planet (2026 ED138)",
+      "title": "How a Possible Sixth Dwarf Planet Hid Beyond Pluto for 10 Years",
+      "format": "story",
+      "palette": "aurora",
+      "captionStyle": "underline",
+      "musicMood": "epic",
+      "voiceId": "bm_george",
+      "hook": "Somewhere beyond Pluto, a frozen world possibly bigger than Ceres has been circling the Sun unseen for years. It was hiding right in plain sight.",
+      "shorts": [
+        "Why Did Nobody Spot This Icy World for 10 Years?",
+        "Why Can't We Tell How Big This New World Is?",
+        "Only 5 Official Dwarf Planets. This Could Be No. 6"
+      ],
+      "source": "https://www.sciencedaily.com/releases/2026/11/261112230447.htm",
+      "experiment": "shorts: 2 question hooks (short1, short2) vs 1 statement hook (short3), each Short covering a distinct sub-question of the same story",
+      "channel": "main",
+      "runId": "2026-11-15-space-en",
+      "contentType": "space",
+      "lang": "en"
+    },
+    {
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-history-hi",
+      "contentType": "history",
+      "lang": "hi",
+      "topic": "Himmler's 1943 Order: How the Nazi Persecution of the Roma Became Genocide",
+      "title": "भारत से ऑश्विट्ज़ तक: भुलाया गया नरसंहार | Roma Holocaust",
+      "format": "story",
+      "palette": "mono",
+      "captionStyle": "box",
+      "musicMood": "ambient",
+      "voiceId": "hm_omega",
+      "hook": "एक चौदह साल का लड़का था, रॉबर्ट राइनहार्ट, जर्मनी के शहर पिरमासेंस से। उसे ऑश्विट्ज़ भेजा गया, और फिर उसने अपनी आख़िरी चिट्ठी लिखी।",
+      "shorts": [
+        "भारत से निकले रोमा, नाज़ी कैंपों तक कैसे पहुँचे?",
+        "जब ऑश्विट्ज़ में कैदियों ने एसएस को पीछे हटाया",
+        "चौदह साल के रॉबर्ट की आख़िरी चिट्ठी"
+      ],
+      "source": "https://en.wikipedia.org/wiki/The_Holocaust",
+      "experiment": "shorts: 2 question hooks (short1, short2) vs 1 statement hook (short3), same voice, palette and length"
     }
   ]
 }

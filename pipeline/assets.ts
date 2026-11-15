@@ -6,7 +6,10 @@
  * (commercial-safe licenses only); Pexels / Pixabay join automatically if their keys are in .env.
  *   stock_video → videos from all sources, best score wins; falls back to a photo (animated still)
  *   stock_image → photos from all sources (downscaled locally to <=2560 px)
- *   ai_image    → FLUX via local ComfyUI if COMFYUI_URL answers, else a stock photo for `query`
+ *   ai_image    → FLUX via local ComfyUI if COMFYUI_URL answers, else Cloudflare Workers AI FLUX (free tier, CF_ACCOUNT_ID +
+ *                 CF_API_TOKEN), else a stock photo for `query`. Stock scenes with no archive match also fall back to an
+ *                 AI illustration when either is available (marked ai → YouTube synthetic-media disclosure).
+ * Providers per content type: space → NASA, Commons; history → Commons, The Met, Openverse; news → Commons, Openverse.
  *                 (or keywords from `prompt`)
  *
  * Writes assets/assets.json (render merges it) incl. credits for the description.
@@ -24,12 +27,15 @@ import {download, redact} from './lib/http';
 import {pythonExe, runPythonJob} from './lib/python';
 import {applyStageOutputs, assetsManifestPath, readJson, stageContext, type AssetItem, type AssetsManifest} from './lib/run';
 import {spawnSync} from 'node:child_process';
+import {cfAvailable, cfGenerate, fallbackPrompt} from './providers/cloudflare';
 import {comfyAvailable, comfyGenerate} from './providers/comfy';
 import {commons} from './providers/commons';
+import {met} from './providers/met';
 import {nasa} from './providers/nasa';
+import {openverse} from './providers/openverse';
 import {pexels} from './providers/pexels';
 import {pixabay} from './providers/pixabay';
-import type {Candidate, MediaFile, MediaKind, Orientation, StockProvider} from './providers/types';
+import {providerContext, type Candidate, type MediaFile, type MediaKind, type Orientation, type StockProvider} from './providers/types';
 
 const USAGE_FILE = path.join(ROOT, 'data', 'asset-usage.json');
 const MODELS = {
@@ -98,6 +104,7 @@ function score(c: Candidate, f: MediaFile, orientation: Orientation, needSec: nu
   s += 2 * (1 - c.rank / 30);
   if (c.provider === 'nasa') s += c.kind === 'video' ? 0.6 : 0.3; // authentic, on-topic for space
   if (c.provider === 'pexels') s += 0.4;
+  if (c.provider === 'met') s += 0.3; // curated public-domain art: great for history
   if (usedNow.has(key)) s -= 10;
   const last = usage[key];
   // Penalize clips used by *other* days' videos (a same-day rerun of this video shouldn't fight itself).
@@ -108,12 +115,20 @@ function score(c: Candidate, f: MediaFile, orientation: Orientation, needSec: nu
 async function main() {
   const {args, runDir, log, plan} = stageContext('assets');
   const force = !!args.force;
-  const providers: StockProvider[] = [nasa, commons, pexels, pixabay].filter((p) => p.available());
+  // Sources per content type: NASA for space; museum / archive collections for history; open images for news.
+  providerContext.contentType = plan.contentType;
+  const order: Record<string, StockProvider[]> = {
+    space: [nasa, commons, pexels, pixabay],
+    history: [commons, met, openverse, pexels, pixabay],
+    news: [commons, openverse, pexels, pixabay],
+  };
+  const providers: StockProvider[] = order[plan.contentType].filter((p) => p.available());
   const today = plan.date;
   const usage: Usage = readJson<Usage>(USAGE_FILE) ?? {};
   const usedNow = new Set<string>();
   const prev = force ? undefined : readJson<AssetsManifest>(assetsManifestPath(runDir));
   const useComfy = await comfyAvailable();
+  const useCf = cfAvailable();
 
   // Scene lengths (real voice timing if the voice stage ran) → prefer clips at least that long.
   const timed = layoutSegments(longSegments(applyStageOutputs(plan, runDir, () => {}))).timed;
@@ -122,15 +137,16 @@ async function main() {
 
   const todo = plan.scenes.filter((s) => ['stock_video', 'stock_image', 'ai_image'].includes(s.visual.type) && !s.visual.src);
   log.info(
-    `assets: ${todo.length} scenes need media · providers: ${providers.map((p) => p.name).join(', ') || 'none'} · FLUX: ${useComfy ? 'on' : 'off (stock fallback)'}`,
+    `assets: ${todo.length} scenes need media (${plan.contentType}) · providers: ${providers.map((p) => p.name).join(', ') || 'none'} · AI images: ${useComfy ? 'local FLUX' : useCf ? 'Cloudflare FLUX (free tier)' : 'off (stock only)'}`,
   );
-  if (todo.length && !providers.length && !useComfy) {
+  if (todo.length && !providers.length && !useComfy && !useCf) {
     throw new Error('No asset source available.');
   }
 
   const search = async (kind: MediaKind, query: string, orientation: Orientation): Promise<Candidate[]> => {
     const all: Candidate[] = [];
     for (const p of providers) {
+      if (!p.available()) continue; // e.g. a provider that switched itself off after repeated failures
       try {
         const {hits, cached} = await p.search(kind, query, orientation);
         log.info(`    ${p.name} ${kind} "${query}" (${orientation}): ${hits.length} hits${cached ? ' [cache]' : ''}`);
@@ -278,11 +294,29 @@ async function main() {
     }
     log.info(`  ${scene.id} [${v.type}] "${query || v.prompt}"`);
     const need = needSec.get(scene.id) ?? 6;
-    const item = await resolveScene(scene, query, need);
+    let item: AssetItem | undefined;
+    try {
+      item = await resolveScene(scene, query, need);
+    } catch (e) {
+      // One bad download (rate limit, broken file) must not sink the whole stage.
+      log.warn(`  ${scene.id}: ${redact((e as Error).message.split('\n')[0]).slice(0, 200)}`);
+    }
     if (item) manifest.items[scene.id] = item;
     else {
       manifest.missing.push(scene.id);
       log.warn(`  ${scene.id}: nothing found for "${query}" — scene will use the animated backdrop`);
+    }
+  }
+
+  async function cfImage(scene: Scene, prompt: string): Promise<AssetItem | undefined> {
+    const base = `assets/${scene.id}`;
+    try {
+      const seed = [...scene.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) >>> 0;
+      await cfGenerate(prompt, seed, path.join(runDir, `${base}.jpg`));
+      return {kind: 'image', file: `${base}.jpg`, provider: 'flux', id: scene.id, pageUrl: '', author: 'FLUX.1 schnell (Cloudflare Workers AI)', query: prompt.slice(0, 80), ai: true, credits: []};
+    } catch (e) {
+      log.warn(`    Cloudflare AI failed (${(e as Error).message})`);
+      return undefined;
     }
   }
 
@@ -303,6 +337,11 @@ async function main() {
       } catch (e) {
         log.warn(`    FLUX failed (${(e as Error).message}); falling back to stock`);
       }
+    }
+    // Cloudflare Workers AI (free tier) for ai_image scenes when there is no local GPU.
+    if (v.type === 'ai_image' && !useComfy && useCf && v.prompt) {
+      const ai = await cfImage(scene, v.prompt);
+      if (ai) return ai;
     }
     if (!query) return undefined;
 
@@ -336,6 +375,21 @@ async function main() {
       }
       return item;
     }
+    // Nothing usable in the archives: an AI illustration beats an empty backdrop (marked as AI for disclosure).
+    if (useCf || useComfy) {
+      log.info(`    ${scene.id}: no archive match — generating an illustration`);
+      const prompt = v.prompt ?? fallbackPrompt(plan.contentType, query, scene.narration);
+      if (useComfy) {
+        try {
+          const seed = [...scene.id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) >>> 0;
+          await comfyGenerate(prompt, false, seed, path.join(runDir, `${base}.png`));
+          return {kind: 'image', file: `${base}.png`, provider: 'flux', id: scene.id, pageUrl: '', author: 'FLUX.1 schnell', query, ai: true, credits: []};
+        } catch (e) {
+          log.warn(`    FLUX failed (${(e as Error).message})`);
+        }
+      }
+      if (useCf) return cfImage(scene, prompt);
+    }
     return undefined;
   }
 
@@ -357,6 +411,8 @@ async function main() {
     ...(providersUsed.has('commons') ? ['Some images from Wikimedia Commons, used under the licenses noted below.'] : []),
     ...(providersUsed.has('pexels') ? ['Photos and videos provided by Pexels (https://www.pexels.com)'] : []),
     ...(providersUsed.has('pixabay') ? ['Media from Pixabay (https://pixabay.com)'] : []),
+    ...(providersUsed.has('met') ? ['Public-domain artworks from The Metropolitan Museum of Art Open Access (https://www.metmuseum.org).'] : []),
+    ...(providersUsed.has('openverse') ? ['Openly licensed images found via Openverse (https://openverse.org), licenses noted below.'] : []),
     ...new Set(Object.values(manifest.items).flatMap((i) => i.credits ?? [])),
   ];
   fs.mkdirSync(path.join(runDir, 'assets'), {recursive: true});
@@ -375,7 +431,7 @@ async function main() {
 
 function creditLine(c: Candidate): string {
   const what = c.kind === 'video' ? 'Video' : 'Photo';
-  const site = {nasa: 'NASA', commons: 'Wikimedia Commons', pexels: 'Pexels', pixabay: 'Pixabay'}[c.provider];
+  const site = {nasa: 'NASA', commons: 'Wikimedia Commons', pexels: 'Pexels', pixabay: 'Pixabay', met: 'The Met Open Access', openverse: 'Openverse'}[c.provider];
   return `${what}: ${c.author || 'unknown'} via ${site} - ${c.pageUrl}`;
 }
 

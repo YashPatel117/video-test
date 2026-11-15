@@ -22,8 +22,8 @@ export const RenderMonitor: React.FC<{s: RunState}> = ({s}) => {
   useEffect(() => {
     if (!planReady) return;
     // staticFile() in the compositions resolves media against this base → served from runs/<date>/.
-    (window as unknown as {remotion_staticBase: string}).remotion_staticBase = `/media/${s.date}`;
-    fetch(`/api/run/${s.date}/player`)
+    (window as unknown as {remotion_staticBase: string}).remotion_staticBase = `/media/${s.key}`;
+    fetch(`/api/run/${s.key}/player`)
       .then(async (r) => {
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
@@ -31,7 +31,7 @@ export const RenderMonitor: React.FC<{s: RunState}> = ({s}) => {
         setErr(undefined);
       })
       .catch((e) => setErr((e as Error).message));
-  }, [s.date, planReady, voiceStamp, s.assets?.items.length, s.music?.durationSec]);
+  }, [s.key, planReady, voiceStamp, s.assets?.items.length, s.music?.durationSec]);
 
   const jobs = s.render?.jobs ?? [];
   const live = jobs.find((j) => j.state === 'rendering' || j.state === 'mastering');
@@ -82,7 +82,7 @@ export const RenderMonitor: React.FC<{s: RunState}> = ({s}) => {
                 : `composition · ${(duration / data.fps).toFixed(1)} s · ${isShort ? '1080×1920' : '1920×1080'}`}
             </div>
             <Player
-              key={`${s.date}-${target}`}
+              key={`${s.key}-${target}`}
               ref={ref}
               component={(isShort ? Short : LongVideo) as React.ComponentType<Record<string, unknown>>}
               inputProps={inputProps as Record<string, unknown>}
@@ -98,7 +98,7 @@ export const RenderMonitor: React.FC<{s: RunState}> = ({s}) => {
         )}
         {mode === 'mp4' &&
           (mp4Info ? (
-            <video key={mp4 + mp4Info.mtime} src={`${media(s.date, mp4)}?v=${mp4Info.mtime}`} controls style={{width: '100%', height: '100%'}} />
+            <video key={mp4 + mp4Info.mtime} src={`${media(s.key, mp4)}?v=${mp4Info.mtime}`} controls style={{width: '100%', height: '100%'}} />
           ) : (
             <div className="hud">not rendered yet</div>
           ))}

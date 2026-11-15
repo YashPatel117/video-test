@@ -42,6 +42,45 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
       ) : (
         <p className="muted">No topic yet.</p>
       );
+    case 'research':
+      return s.research ? (
+        <>
+          <p style={{fontSize: 12}}>{s.research.summary}</p>
+          <div className="kv">
+            <b>evidence</b>
+            <span>
+              {s.research.facts} facts · {s.research.dates} dates · {s.research.quotes} quotes
+            </span>
+          </div>
+          <h3 style={{marginTop: 14}}>Story beats</h3>
+          <ol style={{paddingLeft: 18, fontSize: 12}}>
+            {s.research.storyBeats.map((b, i) => (
+              <li key={i}>{b}</li>
+            ))}
+          </ol>
+          {s.research.disputed.length > 0 && (
+            <>
+              <h3 style={{marginTop: 14}}>Disputed (attributed or left out)</h3>
+              {s.research.disputed.map((d, i) => (
+                <div key={i} className="qa-warn" style={{fontSize: 12}}>
+                  • {d}
+                </div>
+              ))}
+            </>
+          )}
+          <h3 style={{marginTop: 14}}>Sources</h3>
+          {s.research.sources.map((src) => (
+            <div key={src.url} className="row" style={{fontSize: 11}}>
+              <a href={src.url} target="_blank" rel="noreferrer">
+                {src.publisher ? `${src.publisher}: ` : ''}
+                {src.title}
+              </a>
+            </div>
+          ))}
+        </>
+      ) : (
+        <p className="muted">No research yet{s.meta.topicMode === 'manual' ? ` for “${s.meta.topicInput}”` : ''}.</p>
+      );
     case 'plan':
       return s.plan && !s.plan.error ? (
         <>
@@ -119,7 +158,7 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
           <div className="thumbs">
             {s.assets.items.map((a) => (
               <figure key={a.scene}>
-                {a.kind === 'image' ? <img src={media(s.date, a.file)} loading="lazy" /> : <video src={media(s.date, a.file)} muted loop onMouseEnter={(e) => void e.currentTarget.play()} onMouseLeave={(e) => e.currentTarget.pause()} />}
+                {a.kind === 'image' ? <img src={media(s.key, a.file)} loading="lazy" /> : <video src={media(s.key, a.file)} muted loop onMouseEnter={(e) => void e.currentTarget.play()} onMouseLeave={(e) => e.currentTarget.pause()} />}
                 <figcaption>
                   {a.scene} · “{a.query}”
                   <br />
@@ -151,7 +190,7 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
             {(s.plan?.scenes ?? []).slice(0, 12).map((sc) => (
               <div key={sc.id} className="it">
                 <small>{sc.id}</small>
-                <audio controls preload="none" src={media(s.date, `audio/${sc.id}.wav`)} style={{width: '100%', height: 28}} />
+                <audio controls preload="none" src={media(s.key, `audio/${sc.id}.wav`)} style={{width: '100%', height: 28}} />
               </div>
             ))}
           </div>
@@ -182,7 +221,7 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
             <b>length</b>
             <span>{mmss(s.music.durationSec)}</span>
           </div>
-          <audio controls preload="none" src={media(s.date, s.music.file)} style={{width: '100%', marginTop: 10}} />
+          <audio controls preload="none" src={media(s.key, s.music.file)} style={{width: '100%', marginTop: 10}} />
         </>
       ) : (
         <p className="muted">No music yet.</p>
@@ -325,7 +364,7 @@ export const Panel: React.FC<{stage: Stage; s: RunState; onAction: (body: Record
         <button disabled={busy} onClick={() => onAction({action: 'resume', stage})} title="run this stage and everything after it">
           ▶ run from here
         </button>
-        {(stage === 'topic' || stage === 'plan') && (
+        {(stage === 'topic' || stage === 'research' || stage === 'plan') && (
           <button disabled={busy} onClick={() => onAction({action: 'stage', stage, fresh: true})} title="ignore the existing output and generate a new one">
             ✦ regenerate
           </button>

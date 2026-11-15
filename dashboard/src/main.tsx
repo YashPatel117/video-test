@@ -1,30 +1,124 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {act, gb, usePoll, useRunState, type RunSummary, type Stage, type SystemInfo} from './api';
+import {LANG_LABEL, TYPE_LABEL, act, gb, usePoll, useRunState, type RunSummary, type Stage, type SystemInfo} from './api';
 import {Factory} from './Factory';
 import {History, Review} from './Pages';
 import {Panel} from './Panel';
 import {RenderMonitor} from './RenderMonitor';
 import './styles.css';
 
+const readLocal = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+const writeLocal = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // ignore (private mode)
+  }
+};
+
+/** "+ New run": content type, language, auto / manual topic. */
+const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose: () => void; onStarted: (run: string) => void}> = ({sys, channel, busy, onClose, onStarted}) => {
+  const ch = sys.channels.find((c) => c.id === channel) ?? sys.channels[0];
+  const [type, setType] = useState(readLocal('nr.type') ?? ch.contentTypes[0]);
+  const [lang, setLang] = useState(readLocal('nr.lang') ?? ch.languages[0]);
+  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
+  const [topic, setTopic] = useState('');
+  const [skipUpload, setSkipUpload] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  const submit = async () => {
+    writeLocal('nr.type', type);
+    writeLocal('nr.lang', lang);
+    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload});
+    if (r.ok && r.run) onStarted(r.run);
+    else setMsg(r.message);
+  };
+  const examples: Record<string, string> = {
+    space: 'e.g. "Why Venus spins backwards"',
+    history: 'e.g. "The fall of Constantinople told from a defender\'s view" or "How the Dandi March started"',
+    news: 'e.g. "India’s new EV policy and what it means for car prices" — the Researcher finds the reports',
+  };
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="card modal-body" onClick={(e) => e.stopPropagation()}>
+        <h3>New run · {ch.name}</h3>
+        <label className="field">
+          <span>Content type</span>
+          <div className="seg">
+            {ch.contentTypes.map((t) => (
+              <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>
+                {TYPE_LABEL[t] ?? t}
+              </button>
+            ))}
+          </div>
+        </label>
+        <label className="field">
+          <span>Language</span>
+          <div className="seg">
+            {ch.languages.map((l) => (
+              <button key={l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>
+                {LANG_LABEL[l] ?? l}
+              </button>
+            ))}
+          </div>
+        </label>
+        <label className="field">
+          <span>Topic</span>
+          <div className="seg">
+            <button className={mode === 'auto' ? 'on' : ''} onClick={() => setMode('auto')}>
+              auto — Scout picks a trending one
+            </button>
+            <button className={mode === 'manual' ? 'on' : ''} onClick={() => setMode('manual')}>
+              manual — I give the scenario
+            </button>
+          </div>
+        </label>
+        {mode === 'manual' && (
+          <textarea value={topic} onChange={(e) => setTopic(e.target.value)} rows={3} placeholder={examples[type] ?? 'Describe the topic or scenario'} autoFocus />
+        )}
+        <label className="sys" style={{display: 'block', margin: '10px 0'}}>
+          <input type="checkbox" checked={skipUpload} onChange={(e) => setSkipUpload(e.target.checked)} /> skip upload (render only)
+        </label>
+        {msg && <p className="qa-error">{msg}</p>}
+        <div className="actions">
+          <button className="primary" disabled={busy || (mode === 'manual' && topic.trim().length < 4)} onClick={submit}>
+            ▶ start run
+          </button>
+          <button onClick={onClose}>cancel</button>
+          {busy && <span className="muted">a run is in progress — wait or stop it first</span>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const App: React.FC = () => {
   const sys = usePoll<SystemInfo>('/api/system', 30_000);
-  const runs = usePoll<{runs: RunSummary[]}>('/api/runs', 60_000);
-  const [date, setDate] = useState<string>();
+  const [channel, setChannel] = useState<string | undefined>(readLocal('channel'));
+  const runs = usePoll<{runs: RunSummary[]}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 15_000);
+  const [run, setRun] = useState<string>();
   const [tab, setTab] = useState<'factory' | 'review' | 'history'>('factory');
   const [selected, setSelected] = useState<Stage>();
   const [toast, setToast] = useState<string>();
   const [replay, setReplay] = useState(0);
-  const [skipUpload, setSkipUpload] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
 
-  // Default: today if it has a run, else the newest run.
   useEffect(() => {
-    if (date || !sys || !runs) return;
-    setDate(runs.runs.some((r) => r.date === sys.today) ? sys.today : runs.runs[0]?.date ?? sys.today);
-  }, [sys, runs, date]);
+    if (!channel && sys) setChannel(sys.defaultChannel);
+  }, [sys, channel]);
+  // Default run: the newest of the channel.
+  useEffect(() => {
+    if (!runs) return;
+    if (!run || !runs.runs.some((r) => r.key === run)) setRun(runs.runs[0]?.key);
+  }, [runs, run]);
 
-  const {state: s, connected} = useRunState(date);
+  const {state: s, connected} = useRunState(run);
 
   useEffect(() => {
     if (s?.status.current && s.live) setSelected((cur) => cur ?? s.status.current);
@@ -33,26 +127,29 @@ const App: React.FC = () => {
     logRef.current?.scrollTo({top: logRef.current.scrollHeight});
   }, [s?.log.length, s?.log[s.log.length - 1]]);
 
-  const onAction = async (body: Record<string, unknown>) => {
-    const r = await act({date, ...body});
-    setToast(r.message);
+  const notify = (m: string) => {
+    setToast(m);
     setTimeout(() => setToast(undefined), 5000);
+  };
+  const onAction = async (body: Record<string, unknown>) => {
+    const r = await act({run, ...body});
+    notify(r.message);
   };
 
   const runState = s?.live ? 'running' : s?.status.state ?? 'idle';
-  const schedule = sys?.schedule.match(/daily at (\d\d:\d\d)/)?.[1];
+  const ch = sys?.channels.find((c) => c.id === channel);
   const banner = s?.live
     ? `● LIVE — ${s.status.current?.toUpperCase() ?? ''} AT WORK`
     : runState === 'failed'
       ? 'STOPPED — A STAGE FAILED'
-      : `ASLEEP${schedule ? ` — NEXT SHIFT ${schedule}` : ''}`;
-  const dates = [...new Set([...(runs?.runs.map((r) => r.date) ?? []), ...(sys ? [sys.today] : [])])].sort().reverse();
+      : 'ASLEEP — START A RUN WHEN YOU LIKE';
+  const busy = Boolean(s?.lock);
 
   return (
     <div className="app">
       <div className="topbar">
         <div className="brand">
-          THE CONTENT FACTORY<small>{sys ? `${sys.channel} · ${sys.niche}` : ''}</small>
+          THE CONTENT FACTORY<small>{ch ? `${ch.name} · ${ch.contentTypes.join(' / ')} · ${ch.languages.join(' + ')}` : ''}</small>
         </div>
         <div className="tabs">
           {(['factory', 'review', 'history'] as const).map((t) => (
@@ -61,44 +158,57 @@ const App: React.FC = () => {
             </button>
           ))}
         </div>
-        <select value={date ?? ''} onChange={(e) => setDate(e.target.value)}>
-          {dates.map((d) => (
-            <option key={d} value={d}>
-              {d}
-              {d === sys?.today ? ' (today)' : ''}
+        <select
+          title="channel"
+          value={channel ?? ''}
+          onChange={(e) => {
+            setChannel(e.target.value);
+            writeLocal('channel', e.target.value);
+            setRun(undefined);
+          }}
+        >
+          {(sys?.channels ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              📺 {c.name}
             </option>
           ))}
         </select>
-        <span className={`chip ${runState}`}>{runState}</span>
-        {!connected && <span className="chip failed">offline</span>}
+        <select title="run" value={run ?? ''} onChange={(e) => setRun(e.target.value)} style={{maxWidth: 360}}>
+          {!runs?.runs.length && <option value="">no runs yet</option>}
+          {(runs?.runs ?? []).map((r) => (
+            <option key={r.key} value={r.key}>
+              {r.date} · {TYPE_LABEL[r.contentType] ?? r.contentType} · {r.lang.toUpperCase()}
+              {r.topicMode === 'manual' ? ' · ✎' : ''} — {r.title.slice(0, 48)}
+            </option>
+          ))}
+        </select>
+        {s && <span className={`chip ${runState}`}>{runState}</span>}
+        {!connected && run && <span className="chip failed">offline</span>}
         <span className="spacer" />
         <span className="sys">
-          {schedule ? `⏰ daily ${schedule}` : '⏰ not scheduled'} · disk free {gb(sys?.disk.free)} · YouTube {sys?.credentials.youtube ? '✓' : '✗'} · Instagram{' '}
-          {sys?.credentials.instagram ? '✓' : '✗'}
+          disk free {gb(sys?.disk.free)} · YouTube {ch?.youtubeConnected ? '✓' : '✗'} · AI images {sys?.credentials.cloudflareAi ? '✓' : '✗'}
         </span>
         {s?.lock ? (
           <button className="danger" onClick={() => confirm('Stop the running pipeline?') && onAction({action: 'stop'})}>
             ■ stop
           </button>
         ) : (
-          <>
-            <label className="sys" title="render only, keep YouTube untouched">
-              <input type="checkbox" checked={skipUpload} onChange={(e) => setSkipUpload(e.target.checked)} /> skip upload
-            </label>
-            <button className="primary" onClick={() => onAction({action: 'run', skipUpload})}>
-              ▶ start run
-            </button>
-          </>
+          <button className="primary" onClick={() => setShowNew(true)} disabled={!sys}>
+            + new run
+          </button>
         )}
       </div>
 
-      {!s ? (
+      {!run ? (
+        <div className="page muted">No runs for this channel yet — click “+ new run”.</div>
+      ) : !s ? (
         <div className="page muted">connecting…</div>
       ) : tab === 'factory' ? (
         <div className="main">
           <div className="card factory-wrap">
             <h3>
-              Agents · {s.date}
+              Agents · {s.date} · {TYPE_LABEL[s.meta.contentType]} · {LANG_LABEL[s.meta.lang]}
+              {s.meta.topicMode === 'manual' ? ` · manual: “${(s.meta.topicInput ?? '').slice(0, 60)}”` : ' · auto topic'}
               <span className="spacer" style={{flex: 1}} />
               <button onClick={() => setReplay((x) => x + 1)} title="send a packet through every finished stage">
                 ⟳ replay hand-offs
@@ -115,9 +225,10 @@ const App: React.FC = () => {
         <Review s={s} onAction={onAction} />
       ) : (
         <History
+          channel={channel}
           insights={s.learn.insights}
-          onOpen={(d) => {
-            setDate(d);
+          onOpen={(r) => {
+            setRun(r);
             setTab('review');
           }}
         />
@@ -130,6 +241,20 @@ const App: React.FC = () => {
           </div>
         ))}
       </div>
+      {showNew && sys && channel && (
+        <NewRun
+          sys={sys}
+          channel={channel}
+          busy={busy}
+          onClose={() => setShowNew(false)}
+          onStarted={(r) => {
+            setShowNew(false);
+            setRun(r);
+            setTab('factory');
+            notify(`started ${r}`);
+          }}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

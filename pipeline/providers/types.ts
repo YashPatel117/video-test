@@ -5,7 +5,7 @@ export type MediaFile = {url: string; width: number; height: number; fps?: numbe
 
 /** A search hit, normalized across providers. */
 export type Candidate = {
-  provider: 'nasa' | 'commons' | 'pexels' | 'pixabay';
+  provider: 'nasa' | 'commons' | 'pexels' | 'pixabay' | 'openverse' | 'met';
   id: string;
   kind: MediaKind;
   pageUrl: string;
@@ -33,3 +33,9 @@ export interface StockProvider {
   available(): boolean;
   search(kind: MediaKind, query: string, orientation: Orientation): Promise<{hits: Candidate[]; cached: boolean}>;
 }
+
+/**
+ * What the current run is about. Providers adapt their filters: space wants B-roll (no maps / portraits /
+ * posters), history and news want exactly those (paintings, maps, portraits, documents).
+ */
+export const providerContext: {contentType: 'space' | 'history' | 'news'} = {contentType: 'space'};

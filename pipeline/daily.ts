@@ -1,28 +1,32 @@
 /**
- * Daily pipeline: topic → plan → assets → voice → captions → music → render → qa → upload
+ * The pipeline for one run: topic → research → plan → assets → voice → captions → music → render → qa → upload → learn
  * (YouTube private; publishing waits for `npm run publish`). Each stage is its own process (same scripts as
  * `npm run stage:<name>`), so a failed run can be resumed with --from.
  *
- * Unattended-run extras (Phase 6): a lock so two runs never overlap, a notification on failure and when the
- * videos are ready (desktop + optional NOTIFY_URL webhook), the run is recorded in data/history.json once
- * rendered, and old runs / cache are pruned (KEEP_RUNS_DAYS, default 14).
+ * New run (folder runs/<channel>/<date>-<type>-<lang>, see lib/runs.ts):
+ *   npm run daily -- [--type space|history|news] [--lang en|hi] [--topic "manual topic / scenario"]
+ *                    [--channel main] [--skip-upload]
+ *   Without --topic the Scout picks a trending topic for the content type (auto); with it, the run is "manual".
+ * Resume / retry an existing run:
+ *   npm run daily -- --run main/2026-11-15-history-hi [--from <stage> | --only <stage>] [--fresh] [--skip-upload]
+ *   --fresh   pick a new topic / redo research + plan even if they exist
+ *   --only    run just that stage (dashboard "retry"); no final notification / cleanup
  *
- * Usage: npm run daily -- [--date YYYY-MM-DD] [--skip-upload] [--from <stage>] [--fresh]
- *                         [--topic "manual topic"]
- *   --fresh   pick a new topic and write a new plan even if they exist for the date
- *   --only <stage>   run just that stage (dashboard "retry"); no final notification / cleanup
- * Live state for the dashboard: runs/<date>/status.json (lib/status.ts).
+ * Extras: a lock so two runs never overlap, a notification on failure and when the videos are ready (desktop +
+ * optional NOTIFY_URL webhook), the run is recorded in data/history.json once rendered, old runs / cache pruned
+ * (KEEP_RUNS_DAYS, default 14). Live state for the dashboard: <run>/status.json (lib/status.ts).
  */
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pruneCache} from './lib/cache';
-import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
+import {ROOT, createLogger, loadPlan, parseArgs, resolveRun, todayLocal} from './lib/cli';
 import {env} from './lib/env';
 import {recordRun} from './lib/history';
 import {notify} from './lib/notify';
 import {alive, killTree} from './lib/proc';
 import {pruneRuns} from './lib/retention';
+import {CONTENT_TYPES, LANGS, createRun, readRunMeta, runDirOf, runKey, writeRunMeta, type ContentType, type Lang, type RunMeta} from './lib/runs';
 import {STAGES, updateStatus, type StageName} from './lib/status';
 import type {TopicFile} from './topic';
 
@@ -46,13 +50,17 @@ function runStage(script: string, args: string[]): Promise<number> {
   });
 }
 
-function acquireLock(date: string) {
+function checkLock() {
   if (fs.existsSync(LOCK)) {
-    const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')) as {pid: number; date: string; startedAt: string};
-    if (alive(l.pid)) throw new Error(`another daily run is in progress (pid ${l.pid}, ${l.date}, started ${l.startedAt}); delete ${path.relative(ROOT, LOCK)} if that is wrong`);
+    const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')) as {pid: number; run: string; startedAt: string};
+    if (alive(l.pid)) throw new Error(`another run is in progress (pid ${l.pid}, ${l.run}, started ${l.startedAt}); delete ${path.relative(ROOT, LOCK)} if that is wrong`);
   }
+}
+
+function acquireLock(run: string) {
+  checkLock();
   fs.mkdirSync(path.dirname(LOCK), {recursive: true});
-  fs.writeFileSync(LOCK, JSON.stringify({pid: process.pid, date, startedAt: new Date().toISOString()}));
+  fs.writeFileSync(LOCK, JSON.stringify({pid: process.pid, run, startedAt: new Date().toISOString()}));
   const release = () => {
     try {
       const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')) as {pid: number};
@@ -64,28 +72,50 @@ function acquireLock(date: string) {
   process.on('exit', release);
 }
 
-function record(runDir: string) {
+function record(runDir: string, meta: RunMeta) {
   const {plan} = loadPlan(path.join(runDir, 'plan.json'));
   const topicFile = path.join(runDir, 'topic.json');
   const topic = fs.existsSync(topicFile) ? (JSON.parse(fs.readFileSync(topicFile, 'utf8')) as TopicFile) : undefined;
-  recordRun(plan, topic?.source?.url);
+  recordRun(plan, meta, topic?.source?.url);
   return plan;
+}
+
+/** --run/--date → existing run; otherwise a new run from --type / --lang / --topic / --channel. */
+function openRun(args: Record<string, string | true>): {runDir: string; meta: RunMeta; created: boolean} {
+  if (typeof args.run === 'string' || typeof args.date === 'string') {
+    const {runDir, meta} = resolveRun(args);
+    if (typeof args.topic === 'string' && args.topic.trim()) {
+      Object.assign(meta, {topicMode: 'manual', topicInput: args.topic.trim()});
+      writeRunMeta(meta);
+    }
+    return {runDir, meta, created: false};
+  }
+  const type = (typeof args.type === 'string' ? args.type : 'space') as ContentType;
+  const lang = (typeof args.lang === 'string' ? args.lang : 'en') as Lang;
+  if (!CONTENT_TYPES.includes(type)) throw new Error(`--type must be one of ${CONTENT_TYPES.join(', ')}`);
+  if (!LANGS.includes(lang)) throw new Error(`--lang must be one of ${LANGS.join(', ')}`);
+  checkLock();
+  const meta = createRun({channel: typeof args.channel === 'string' ? args.channel : undefined, contentType: type, lang, topicInput: typeof args.topic === 'string' ? args.topic : undefined, date: todayLocal()});
+  return {runDir: runDirOf(meta.channel, meta.id), meta: readRunMeta(runDirOf(meta.channel, meta.id)), created: true};
 }
 
 async function main() {
   const args = parseArgs();
-  const {date, runDir} = resolveRun(args);
-  const log = createLogger(path.join(runDir, 'log.txt'));
   const from = (typeof args.from === 'string' ? args.from : 'topic') as Stage;
   if (!STAGES.includes(from)) throw new Error(`--from must be one of ${STAGES.join(', ')}`);
-  acquireLock(date);
+  const {runDir, meta, created} = openRun(args);
+  const date = meta.date;
+  const key = runKey(meta);
+  const log = createLogger(path.join(runDir, 'log.txt'));
+  acquireLock(key);
+  if (created) log.info(`daily: new run ${key} (${meta.contentType}, ${meta.lang}, topic ${meta.topicMode}${meta.topicInput ? `: "${meta.topicInput}"` : ''})`);
 
   const only = typeof args.only === 'string' ? (args.only as Stage) : undefined;
   if (only && !STAGES.includes(only)) throw new Error(`--only must be one of ${STAGES.join(', ')}`);
   const todo = only ? [only] : STAGES.slice(STAGES.indexOf(from));
 
   const t0 = Date.now();
-  log.info(`daily: ${date} (${only ? `only ${only}` : `from ${from}`}${args['skip-upload'] ? ', skip upload' : ''}) pid ${process.pid}`);
+  log.info(`daily: ${key} (${only ? `only ${only}` : `from ${from}`}${args['skip-upload'] ? ', skip upload' : ''}) pid ${process.pid}`);
   const now = () => new Date().toISOString();
   updateStatus(runDir, date, (s) => {
     Object.assign(s, {state: 'running', pid: process.pid, startedAt: now(), endedAt: undefined, current: undefined});
@@ -120,15 +150,14 @@ async function main() {
       continue;
     }
     const extra: string[] = [];
-    if ((stage === 'topic' || stage === 'plan') && args.fresh) extra.push('--force');
-    if (stage === 'topic' && typeof args.topic === 'string') extra.push('--topic', args.topic);
+    if ((stage === 'topic' || stage === 'research' || stage === 'plan') && args.fresh) extra.push('--force');
     const s0 = Date.now();
     log.info(`daily: ── ${stage} ──`);
     updateStatus(runDir, date, (s) => {
       s.current = stage;
       s.stages[stage] = {state: 'running', startedAt: now()};
     });
-    const code = await runStage(`${stage}.ts`, ['--date', date, ...extra]);
+    const code = await runStage(`${stage}.ts`, ['--run', key, ...extra]);
     if (stopping) await new Promise(() => undefined); // the signal handler finishes up and exits
     updateStatus(runDir, date, (s) => {
       const st = s.stages[stage]!;
@@ -136,15 +165,15 @@ async function main() {
       if (code !== 0) st.error = `exit ${code} — see log`;
     });
     if (code !== 0) {
-      const resume = `npm run daily -- --date ${date} --from ${stage}`;
+      const resume = `npm run daily -- --run ${key} --from ${stage}`;
       log.error(`daily: stage "${stage}" failed (exit ${code}). Fix it, then resume: ${resume}`);
-      await notify(`Video pipeline failed: ${stage}`, `${date}: stage "${stage}" failed. See runs/${date}/log.txt, then: ${resume}`, {error: true});
+      await notify(`Video pipeline failed: ${stage}`, `${key}: stage "${stage}" failed. See ${path.relative(ROOT, runDir)}/log.txt, then: ${resume}`, {error: true});
       process.exit(code);
     }
     log.info(`daily: ${stage} done in ${((Date.now() - s0) / 1000).toFixed(0)} s`);
     // Record as soon as the videos exist, so a failed upload still counts the topic as used.
     if (stage === 'render') {
-      record(runDir);
+      record(runDir, meta);
       log.info('daily: recorded in data/history.json');
     }
   }
@@ -173,7 +202,7 @@ async function main() {
 
   await notify(
     'Videos ready for review',
-    `"${plan.long.title}"${link ? ` — private on YouTube: ${link}` : ''}. Approve with: npm run publish -- --date ${date}`,
+    `"${plan.long.title}"${link ? ` — private on YouTube: ${link}` : ''}. Approve with: npm run publish -- --run ${key}`,
   );
 }
 

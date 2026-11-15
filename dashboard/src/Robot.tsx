@@ -11,6 +11,16 @@ const Prop: React.FC<{stage: Stage}> = ({stage}) => {
           <line x1="6" y1="6" x2="13" y2="13" stroke="#e6dccb" strokeWidth="3.5" strokeLinecap="round" />
         </g>
       );
+    case 'research': // open book
+      return (
+        <g transform="translate(14,-34)">
+          <path d="M0 2 Q8 -2 15 2 V20 Q8 16 0 20 Z" fill="#f4f1ea" stroke="#0b1020" />
+          <path d="M15 2 Q22 -2 30 2 V20 Q22 16 15 20 Z" fill="#e6dccb" stroke="#0b1020" />
+          {[6, 10, 14].map((y) => (
+            <line key={y} x1="3" y1={y} x2="12" y2={y - 1} stroke="#8d97b8" strokeWidth="1" />
+          ))}
+        </g>
+      );
     case 'plan': // paper stack
       return (
         <g transform="translate(18,-30)">

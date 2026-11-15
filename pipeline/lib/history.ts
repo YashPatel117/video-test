@@ -9,6 +9,10 @@ import {ROOT} from './cli';
 
 export type HistoryEntry = {
   date: string;
+  channel?: string;
+  runId?: string;
+  contentType?: string;
+  lang?: string;
   topic: string;
   title: string;
   format?: string;
@@ -31,19 +35,25 @@ export function readHistory(): History {
   return {runs: Array.isArray(h.runs) ? h.runs : []};
 }
 
-/** Newest first, excluding `date` itself (re-runs of the same day). */
-export function recentRuns(n: number, excludeDate?: string): HistoryEntry[] {
+/** Newest first, excluding run `excludeRunId` itself (re-runs); optionally one channel / content type. */
+export function recentRuns(n: number, excludeRunId?: string, filter: {channel?: string; contentType?: string} = {}): HistoryEntry[] {
   return readHistory()
-    .runs.filter((r) => r.date !== excludeDate)
+    .runs.filter((r) => (r.runId ?? r.date) !== excludeRunId)
+    .filter((r) => !filter.channel || (r.channel ?? 'main') === filter.channel)
+    .filter((r) => !filter.contentType || (r.contentType ?? 'space') === filter.contentType)
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, n);
 }
 
-/** Adds or replaces the entry for plan.date. */
-export function recordRun(plan: Plan, source?: string) {
+/** Adds or replaces the entry for this run. */
+export function recordRun(plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string) {
   const h = readHistory();
   const entry: HistoryEntry = {
     date: plan.date,
+    channel: meta.channel,
+    runId: meta.id,
+    contentType: meta.contentType,
+    lang: meta.lang,
     topic: plan.topic,
     title: plan.long.title,
     format: plan.format,
@@ -56,7 +66,7 @@ export function recordRun(plan: Plan, source?: string) {
     source,
     experiment: plan.experiment,
   };
-  h.runs = [...h.runs.filter((r) => r.date !== plan.date), entry].sort((a, b) => a.date.localeCompare(b.date));
+  h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entry].sort((a, b) => a.date.localeCompare(b.date));
   fs.mkdirSync(path.dirname(HISTORY_FILE), {recursive: true});
   fs.writeFileSync(HISTORY_FILE, JSON.stringify(h, null, 2) + '\n');
 }
@@ -87,11 +97,11 @@ export function similarity(a: string, b: string): number {
 }
 
 /** The most similar past run, if any is similar enough to count as a repeat. */
-export function findRepeat(text: string, days = 120, threshold = 0.6): HistoryEntry | undefined {
+export function findRepeat(text: string, days = 120, threshold = 0.6, contentType?: string): HistoryEntry | undefined {
   const cutoff = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   let best: {r: HistoryEntry; s: number} | undefined;
   for (const r of readHistory().runs) {
-    if (r.date < cutoff) continue;
+    if (r.date < cutoff || (contentType && (r.contentType ?? 'space') !== contentType)) continue;
     const s = Math.max(similarity(text, r.topic), similarity(text, r.title));
     if (s >= threshold && (!best || s > best.s)) best = {r, s};
   }

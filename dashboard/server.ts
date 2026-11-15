@@ -4,13 +4,15 @@
  *
  * - Builds dashboard/src (React) with esbuild in memory; rebuilds on change with --dev.
  * - GET  /api/runs                 runs + history + YouTube stats
- * - GET  /api/run/:date            aggregated live state of one run
- * - GET  /api/run/:date/player     plan + captions + durations for the in-browser Remotion Player
- * - GET  /api/events?date=D        Server-Sent Events: state on every file change in runs/<date>/
+ * Runs are addressed by key "<channel>/<run-id>" (lib/runs.ts), e.g. main/2026-11-15-history-hi.
+ * - GET  /api/run/:ch/:id          aggregated live state of one run
+ * - GET  /api/run/:ch/:id/player   plan + captions + durations for the in-browser Remotion Player
+ * - GET  /api/events?run=ch/id     Server-Sent Events: state on every file change in the run folder
  * - GET  /api/system               schedule, disk, credentials (configured yes/no — never values)
- * - POST /api/action               {date, action: run|resume|stage|stop|publish, stage?, fresh?, skipUpload?}
- * - GET  /media/:date/<path>       files of the run (Range support for video/audio)
- * Actions call the same scripts as the CLI (`daily`, `upload`), detached, logged to runs/<date>/daily.out.
+ * - POST /api/action               {run, action: new|resume|stage|stop|publish, stage?, fresh?, skipUpload?,
+ *                                   channel?, type?, lang?, topic?}   ("new" creates the run and returns its key)
+ * - GET  /media/:ch/:id/<path>     files of the run (Range support for video/audio)
+ * Actions call the same scripts as the CLI (`daily`, `upload`), detached, logged to <run>/daily.out.
  */
 import * as esbuild from 'esbuild';
 import {spawn, spawnSync} from 'node:child_process';
@@ -23,6 +25,7 @@ import {env} from '../pipeline/lib/env';
 import {readHistory} from '../pipeline/lib/history';
 import {assetsManifestPath, loadForRender, readJson, voiceManifestPath, type AssetsManifest, type MusicManifest, type VoiceManifest} from '../pipeline/lib/run';
 import {killTree} from '../pipeline/lib/proc';
+import {CONTENT_TYPES, LANGS, channel, channels, createRun, listRuns, readRunMeta, runDirOf, runKey, type ContentType, type Lang} from '../pipeline/lib/runs';
 import {STAGES, readStatus, renderProgressPath, type RenderProgress, type RunStatus, type StageName} from '../pipeline/lib/status';
 import {accessToken, youtubeConfigured} from '../pipeline/lib/youtube';
 import {countWords} from '../pipeline/schema';
@@ -31,8 +34,11 @@ const PORT = Number(process.env.DASHBOARD_PORT ?? 4000);
 const RUNS = path.join(ROOT, 'runs');
 const DEV = process.argv.includes('--dev');
 const TSX_CLI = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-const runDirOf = (date: string) => path.join(RUNS, date);
-const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+/** "ch/id" → run folder (validated: no traversal). */
+const runDirFromKey = (key: string): string | undefined => {
+  const m = /^([a-z0-9_-]+)\/(\d{4}-\d{2}-\d{2}[a-z0-9-]*)$/i.exec(key);
+  return m ? runDirOf(m[1], m[2]) : undefined;
+};
 
 // ---------------------------------------------------------------- bundle
 let bundle = {js: '', css: '', error: ''};
@@ -77,8 +83,8 @@ const tail = (file: string, n: number): string[] => {
   return buf.toString('utf8').split(/\r?\n/).filter(Boolean).slice(-n);
 };
 
-const lockInfo = (): {pid: number; date: string; startedAt: string} | undefined => {
-  const l = readJson<{pid: number; date: string; startedAt: string}>(path.join(RUNS, '.daily.lock'));
+const lockInfo = (): {pid: number; run: string; startedAt: string} | undefined => {
+  const l = readJson<{pid: number; run: string; startedAt: string}>(path.join(RUNS, '.daily.lock'));
   if (!l) return undefined;
   try {
     process.kill(l.pid, 0);
@@ -92,6 +98,7 @@ const lockInfo = (): {pid: number; date: string; startedAt: string} | undefined 
 function inferredDone(dir: string, upload?: {youtube?: Record<string, unknown>}): Partial<Record<StageName, boolean>> {
   return {
     topic: exists(path.join(dir, 'topic.json')),
+    research: exists(path.join(dir, 'research.json')),
     plan: exists(path.join(dir, 'plan.json')),
     assets: exists(assetsManifestPath(dir)),
     voice: exists(voiceManifestPath(dir)),
@@ -100,7 +107,7 @@ function inferredDone(dir: string, upload?: {youtube?: Record<string, unknown>})
     render: exists(path.join(dir, 'out', 'long.mp4')),
     qa: exists(path.join(dir, 'qa.json')),
     upload: Boolean(upload?.youtube && Object.keys(upload.youtube).length),
-    learn: Object.values(readJson<{videos: Record<string, {date: string}>}>(path.join(ROOT, 'data', 'analytics.json'))?.videos ?? {}).some((v) => v.date === path.basename(dir)),
+    learn: Object.values(readJson<{videos: Record<string, {runId?: string}>}>(path.join(ROOT, 'data', 'analytics.json'))?.videos ?? {}).some((v) => v.runId === path.basename(dir)),
   };
 }
 
@@ -126,15 +133,18 @@ function activity(lines: string[]): Partial<Record<StageName, string>> {
   return out;
 }
 
-function runState(date: string) {
-  const dir = runDirOf(date);
+function runState(key: string) {
+  const dir = runDirFromKey(key);
+  if (!dir || !exists(dir)) throw new Error(`run not found: ${key}`);
+  const meta = readRunMeta(dir);
+  const date = meta.date;
   const status: RunStatus = readStatus(dir, date);
   const upload = readJson<{youtube: Record<string, {videoId: string; url: string; privacy: string; thumbnail?: string}>; instagram: Record<string, unknown>}>(
     path.join(dir, 'upload.json'),
   );
   const done = inferredDone(dir, upload);
   const lock = lockInfo();
-  const live = Boolean(lock && lock.date === date);
+  const live = Boolean(lock && lock.run === key);
   for (const st of STAGES) {
     const s = status.stages[st];
     if (!s || (s.state === 'pending' && !live)) status.stages[st] = {...s, state: done[st] ? 'done' : 'pending'};
@@ -191,13 +201,27 @@ function runState(date: string) {
     : [];
   const log = [...tail(path.join(dir, 'log.txt'), 80)];
   const capVals = capQa ? Object.values(capQa) : [];
+  const research = readJson<{summary: string; keyFacts: unknown[]; timeline: unknown[]; quotes: unknown[]; sources: {title: string; url: string; publisher?: string}[]; disputed: string[]; storyBeats: string[]}>(
+    path.join(dir, 'research.json'),
+  );
   return {
+    key,
     date,
+    meta,
     live,
     lock: lock ?? null,
     status,
     activity: activity(log),
     topic: topic && {...topic, candidates: (topic.candidates ?? []).slice(0, 12)},
+    research: research && {
+      summary: research.summary,
+      facts: research.keyFacts.length,
+      dates: research.timeline.length,
+      quotes: research.quotes.length,
+      disputed: research.disputed,
+      storyBeats: research.storyBeats,
+      sources: research.sources.slice(0, 12),
+    },
     plan,
     plannerAttempts,
     assets: assets && {
@@ -239,26 +263,28 @@ function learnState() {
   };
 }
 
-function listRuns() {
-  const hist = new Map(readHistory().runs.map((r) => [r.date, r]));
-  const dates = exists(RUNS) ? fs.readdirSync(RUNS).filter((d) => isDate(d) && ['status.json', 'topic.json', 'plan.json'].some((f) => exists(path.join(RUNS, d, f)))) : [];
-  return dates
-    .sort()
-    .reverse()
-    .map((date) => {
-      const dir = runDirOf(date);
-      const st = readStatus(dir, date);
-      const up = readJson<{youtube?: Record<string, {videoId: string; url: string; privacy: string}>}>(path.join(dir, 'upload.json'));
-      const h = hist.get(date);
-      return {
-        date,
-        title: h?.title ?? readJson<{topic: string}>(path.join(dir, 'topic.json'))?.topic ?? '',
-        format: h?.format,
-        state: st.state,
-        hasThumb: exists(path.join(dir, 'out', 'thumbnail.jpg')),
-        youtube: up?.youtube ?? {},
-      };
-    });
+function listRunSummaries(channelId?: string) {
+  const hist = new Map(readHistory().runs.map((r) => [r.runId ?? r.date, r]));
+  return listRuns(channelId).map((meta) => {
+    const dir = runDirOf(meta.channel, meta.id);
+    const st = readStatus(dir, meta.date);
+    const up = readJson<{youtube?: Record<string, {videoId: string; url: string; privacy: string}>}>(path.join(dir, 'upload.json'));
+    const h = hist.get(meta.id);
+    return {
+      key: runKey(meta),
+      date: meta.date,
+      channel: meta.channel,
+      id: meta.id,
+      contentType: meta.contentType,
+      lang: meta.lang,
+      topicMode: meta.topicMode,
+      title: h?.title ?? readJson<{topic: string}>(path.join(dir, 'topic.json'))?.topic ?? meta.topicInput ?? '',
+      format: h?.format,
+      state: st.state,
+      hasThumb: exists(path.join(dir, 'out', 'thumbnail.jpg')),
+      youtube: up?.youtube ?? {},
+    };
+  });
 }
 
 // ---------------------------------------------------------------- YouTube stats (cached 10 min)
@@ -303,15 +329,21 @@ function system() {
     data: {
       schedule: (sched.stdout || sched.stderr).trim(),
       disk: {free, runs: dirSize(RUNS), cache: dirSize(path.join(ROOT, 'cache'))},
+      channels: channels().list.map((c) => ({
+        ...c,
+        youtubeConnected: set(`${c.youtube}_CLIENT_ID`) && set(`${c.youtube}_CLIENT_SECRET`) && set(`${c.youtube}_REFRESH_TOKEN`),
+      })),
+      defaultChannel: channels().default,
+      contentTypes: CONTENT_TYPES,
+      languages: LANGS,
       credentials: {
         youtube: set('YT_CLIENT_ID') && set('YT_CLIENT_SECRET') && set('YT_REFRESH_TOKEN'),
+        cloudflareAi: set('CF_ACCOUNT_ID') && set('CF_API_TOKEN'),
         instagram: set('IG_USER_ID') && set('IG_ACCESS_TOKEN'),
         notify: set('NOTIFY_URL'),
         youtubeApiKey: set('YT_API_KEY'),
       },
       channel: env('CHANNEL_NAME') ?? 'Orbit Notes',
-      niche: env('CHANNEL_NICHE') ?? 'space-science',
-      lastRuns: readHistory().runs.slice(-1)[0]?.date,
       today: todayLocal(),
     },
   };
@@ -319,38 +351,65 @@ function system() {
 }
 
 // ---------------------------------------------------------------- actions
-function launch(date: string, script: string, args: string[]) {
-  const dir = runDirOf(date);
+function launch(key: string, script: string, args: string[]) {
+  const dir = runDirFromKey(key)!;
   fs.mkdirSync(dir, {recursive: true});
   const out = fs.openSync(path.join(dir, 'daily.out'), 'a');
   fs.writeSync(out, `\n=== ${new Date().toISOString()} dashboard: ${script} ${args.join(' ')}\n`);
-  const child = spawn(process.execPath, [TSX_CLI, script, '--date', date, ...args], {cwd: ROOT, detached: true, stdio: ['ignore', out, out], env: process.env});
+  const child = spawn(process.execPath, [TSX_CLI, script, '--run', key, ...args], {cwd: ROOT, detached: true, stdio: ['ignore', out, out], env: process.env});
   child.unref();
   return child.pid;
 }
 
-function action(body: {date?: string; action?: string; stage?: string; fresh?: boolean; skipUpload?: boolean}): {ok: boolean; message: string} {
-  const date = body.date ?? todayLocal();
-  if (!isDate(date)) return {ok: false, message: 'bad date'};
+type ActionBody = {
+  run?: string;
+  action?: string;
+  stage?: string;
+  fresh?: boolean;
+  skipUpload?: boolean;
+  channel?: string;
+  type?: string;
+  lang?: string;
+  topic?: string;
+};
+
+function action(body: ActionBody): {ok: boolean; message: string; run?: string} {
   const lock = lockInfo();
   const stage = body.stage as StageName | undefined;
   if (stage && !STAGES.includes(stage)) return {ok: false, message: 'bad stage'};
+  if (body.action === 'new') {
+    if (lock) return {ok: false, message: `a run is already in progress (${lock.run}, pid ${lock.pid})`};
+    const type = body.type as ContentType;
+    const lang = body.lang as Lang;
+    if (!CONTENT_TYPES.includes(type) || !LANGS.includes(lang)) return {ok: false, message: 'bad content type / language'};
+    let meta;
+    try {
+      meta = createRun({channel: body.channel, contentType: type, lang, topicInput: body.topic, date: todayLocal()});
+    } catch (e) {
+      return {ok: false, message: (e as Error).message};
+    }
+    const key = runKey(meta);
+    const pid = launch(key, 'pipeline/daily.ts', body.skipUpload ? ['--skip-upload'] : []);
+    return {ok: true, message: `started ${key} (pid ${pid})`, run: key};
+  }
+  const key = body.run ?? '';
+  const dir = runDirFromKey(key);
+  if (!dir || !exists(dir)) return {ok: false, message: 'unknown run'};
   switch (body.action) {
-    case 'run':
     case 'resume':
     case 'stage': {
-      if (lock) return {ok: false, message: `a run is already in progress (${lock.date}, pid ${lock.pid})`};
+      if (lock) return {ok: false, message: `a run is already in progress (${lock.run}, pid ${lock.pid})`};
       const args: string[] = [];
       if (body.action === 'resume' && stage) args.push('--from', stage);
       if (body.action === 'stage' && stage) args.push('--only', stage);
       if (body.fresh) args.push('--fresh');
       if (body.skipUpload) args.push('--skip-upload');
-      const pid = launch(date, 'pipeline/daily.ts', args);
+      const pid = launch(key, 'pipeline/daily.ts', args);
       return {ok: true, message: `started (pid ${pid})`};
     }
     case 'publish': {
       if (lock) return {ok: false, message: 'wait for the running pipeline to finish'};
-      const pid = launch(date, 'pipeline/upload.ts', ['--approve']);
+      const pid = launch(key, 'pipeline/upload.ts', ['--approve']);
       return {ok: true, message: `publishing (pid ${pid})`};
     }
     case 'stop': {
@@ -408,33 +467,34 @@ const clients = new Map<http.ServerResponse, string>();
 const watchers = new Map<string, fs.FSWatcher>();
 const pending = new Map<string, NodeJS.Timeout>();
 
-function push(date: string) {
-  if (pending.has(date)) return;
+function push(key: string) {
+  if (pending.has(key)) return;
   pending.set(
-    date,
+    key,
     setTimeout(() => {
-      pending.delete(date);
+      pending.delete(key);
       let payload: string;
       try {
-        payload = `event: state\ndata: ${JSON.stringify(runState(date))}\n\n`;
+        payload = `event: state\ndata: ${JSON.stringify(runState(key))}\n\n`;
       } catch (e) {
         payload = `event: error\ndata: ${JSON.stringify({message: (e as Error).message})}\n\n`;
       }
-      for (const [res, d] of clients) if (d === date) res.write(payload);
+      for (const [res, d] of clients) if (d === key) res.write(payload);
     }, 250),
   );
 }
 
-function watch(date: string) {
-  if (watchers.has(date)) return;
-  const dir = runDirOf(date);
+function watch(key: string) {
+  if (watchers.has(key)) return;
+  const dir = runDirFromKey(key);
+  if (!dir) return;
   if (!exists(dir)) return; // no run yet: the 3 s heartbeat picks it up once daily creates it
   try {
     const w = fs.watch(dir, {recursive: true}, (_e, f) => {
       if (f && /\.render-public|\.tmp$|\.part$/.test(String(f))) return;
-      push(date);
+      push(key);
     });
-    watchers.set(date, w);
+    watchers.set(key, w);
   } catch {
     // recursive watch unsupported → the 3 s heartbeat still refreshes
   }
@@ -457,7 +517,7 @@ const server = http.createServer(async (req, res) => {
       return void res.end(bundle.css);
     }
     if (p === '/api/runs') {
-      const runs = listRuns();
+      const runs = listRunSummaries(url.searchParams.get('channel') ?? undefined);
       const ids = runs.flatMap((r) => Object.values(r.youtube).map((v) => v.videoId));
       let stats = {};
       try {
@@ -468,24 +528,25 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {runs, stats});
     }
     if (p === '/api/system') return json(res, 200, system());
-    let m = /^\/api\/run\/(\d{4}-\d{2}-\d{2})$/.exec(p);
+    let m = /^\/api\/run\/([^/]+\/[^/]+)$/.exec(p);
     if (m) return json(res, 200, runState(m[1]));
-    m = /^\/api\/run\/(\d{4}-\d{2}-\d{2})\/player$/.exec(p);
+    m = /^\/api\/run\/([^/]+\/[^/]+)\/player$/.exec(p);
     if (m) {
-      const dir = runDirOf(m[1]);
+      const dir = runDirFromKey(m[1]);
+      if (!dir) return json(res, 404, {error: 'unknown run'});
       const {plan, captions} = loadForRender(path.join(dir, 'plan.json'), () => {});
       const long = layoutSegments(longSegments(plan), FPS).durationInFrames;
       const shorts = Object.fromEntries(plan.shorts.map((s) => [s.id, layoutSegments(shortSegments(plan, s.id), FPS).durationInFrames]));
-      return json(res, 200, {plan, captions, brandName: env('CHANNEL_NAME') ?? 'Orbit Notes', fps: FPS, durations: {long, shorts}});
+      return json(res, 200, {plan, captions, brandName: channel(readRunMeta(dir).channel).name, fps: FPS, durations: {long, shorts}});
     }
     if (p === '/api/events') {
-      const date = url.searchParams.get('date') ?? todayLocal();
-      if (!isDate(date)) return json(res, 400, {error: 'bad date'});
+      const key = url.searchParams.get('run') ?? '';
+      if (!runDirFromKey(key)) return json(res, 400, {error: 'bad run key'});
       res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive'});
       res.write(`retry: 2000\n\n`);
-      clients.set(res, date);
-      watch(date);
-      push(date);
+      clients.set(res, key);
+      watch(key);
+      push(key);
       req.on('close', () => clients.delete(res));
       return;
     }
@@ -496,9 +557,10 @@ const server = http.createServer(async (req, res) => {
       sysCache.at = 0;
       return json(res, r.ok ? 200 : 409, r);
     }
-    m = /^\/media\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(p);
+    m = /^\/media\/([^/]+\/[^/]+)\/(.+)$/.exec(p);
     if (m) {
-      const dir = runDirOf(m[1]);
+      const dir = runDirFromKey(m[1]);
+      if (!dir) return json(res, 404, {error: 'not found'});
       const file = path.resolve(dir, m[2]);
       if (!file.startsWith(dir + path.sep) || !exists(file) || fs.statSync(file).isDirectory()) return json(res, 404, {error: 'not found'});
       return serveFile(req, res, file);
