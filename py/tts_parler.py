@@ -10,7 +10,8 @@ Usage:
 
 jobs.json (same shape as tts_kokoro.py, plus a description per item):
     {"speaker": "Rohit", "pauseScale": 0.7,
-     "items": [{"key": "s1", "text": "...", "out": ".../s1.wav", "style": "slow" | "normal" | "fast"}]}
+     "items": [{"key": "s1", "text": "...", "out": ".../s1.wav", "style": "slow" | "normal" | "fast", "hash": "..."}]}
+Each finished line also gets <out>.json {"hash", "durationSec"} right away, so a crash mid-batch keeps the done lines.
 
 result.json:
     {"sampleRate": 44100, "items": [{"key": "s1", "out": "...", "durationSec": 4.2, "peak": 0.9}]}
@@ -44,14 +45,35 @@ def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
+MIN_WORDS = 3  # Parler often returns no audio for a 1-2 word prompt ("और आज?") → join it to the next sentence
+ATTEMPTS = 3  # sampling is random: an empty/broken generation usually works on the next try
+
+
 def split_sentences(text: str) -> list[tuple[str, float]]:
     t = text.replace("...", "…").strip()
     out: list[tuple[str, float]] = []
+    carry = ""
     for part in re.split(r"(?<=[.!?।…])\s+", t):
-        part = part.strip()
-        if part:
-            out.append((part, PAUSE_SEC.get(part[-1], 0.18)))
+        part = (carry + " " + part).strip() if carry else part.strip()
+        carry = ""
+        if not part:
+            continue
+        if len(part.split()) < MIN_WORDS:
+            carry = part
+            continue
+        out.append((part, PAUSE_SEC.get(part[-1], 0.18)))
+    if carry:  # short tail: append to the previous sentence, or keep it alone if it is the only one
+        if out:
+            prev, _ = out[-1]
+            out[-1] = (prev + " " + carry, PAUSE_SEC.get(carry[-1], 0.18))
+        else:
+            out.append((carry, PAUSE_SEC.get(carry[-1], 0.18)))
     return out
+
+
+def usable(audio: np.ndarray, sr: int, threshold: float = 0.01) -> bool:
+    """A real generation: at least 0.25 s long and not silent."""
+    return audio.ndim == 1 and audio.size >= int(0.25 * sr) and bool(np.any(np.abs(audio) > threshold))
 
 
 def trim(audio: np.ndarray, sr: int, threshold: float = 0.01) -> np.ndarray:
@@ -105,16 +127,25 @@ def main() -> int:
         for n, (sentence, pause) in enumerate(sentences):
             text = sentence.replace("…", ",").replace("*", "")
             p = tok(text, return_tensors="pt").to(device)
-            with torch.no_grad():
-                gen = model.generate(
-                    input_ids=d.input_ids,
-                    attention_mask=d.attention_mask,
-                    prompt_input_ids=p.input_ids,
-                    prompt_attention_mask=p.attention_mask,
-                    do_sample=True,
-                    temperature=1.0,
-                )
-            audio = gen.to(torch.float32).cpu().numpy().squeeze()
+            audio = None
+            for attempt in range(1, ATTEMPTS + 1):
+                with torch.no_grad():
+                    gen = model.generate(
+                        input_ids=d.input_ids,
+                        attention_mask=d.attention_mask,
+                        prompt_input_ids=p.input_ids,
+                        prompt_attention_mask=p.attention_mask,
+                        do_sample=True,
+                        temperature=1.0,
+                    )
+                a = np.atleast_1d(gen.to(torch.float32).cpu().numpy().squeeze())
+                if usable(a, sr):
+                    audio = a
+                    break
+                log(f"    {item['key']}: empty generation for {text[:40]!r} (attempt {attempt}/{ATTEMPTS}), retrying")
+            if audio is None:
+                log(f"ERROR {item['key']}: no usable audio after {ATTEMPTS} attempts for sentence {text!r}")
+                return 1
             pieces.append(trim(audio, sr))
             if n < len(sentences) - 1:
                 pieces.append(np.zeros(int(pause * pause_scale * sr), dtype=np.float32))
@@ -124,6 +155,9 @@ def main() -> int:
         audio = level(np.concatenate(pieces).astype(np.float32))
         sf.write(item["out"], audio, sr, subtype="PCM_16")
         dur = audio.size / sr
+        # Sidecar so a crash later in the batch doesn't lose this line: voice.ts reuses it when the hash matches.
+        with open(item["out"] + ".json", "w", encoding="utf-8") as f:
+            json.dump({"hash": item.get("hash"), "durationSec": round(dur, 3)}, f)
         results.append({"key": item["key"], "out": item["out"], "durationSec": round(dur, 3), "peak": round(float(np.max(np.abs(audio))), 3)})
         log(f"  [{i}/{len(jobs['items'])}] {item['key']}: {dur:.2f}s audio in {time.time() - started:.1f}s")
 

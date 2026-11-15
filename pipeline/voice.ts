@@ -41,8 +41,12 @@ async function main() {
     const hash = voiceHash(text, voiceId, speed, pace);
     const file = `audio/${fileSafe(key)}.wav`;
     const cached = reuse?.items[key];
+    // Parler writes <wav>.json per finished line, so lines done before a crash are kept (hash includes the tuning).
+    const side = engine === 'parler' && !args.force ? readJson<{hash?: string; durationSec: number}>(path.join(runDir, `${file}.json`)) : undefined;
     if (cached && cached.hash === hash && fs.existsSync(path.join(runDir, cached.file))) {
       manifest.items[key] = cached;
+    } else if (side && side.hash === `${hash}|${TUNING}` && fs.existsSync(path.join(runDir, file))) {
+      manifest.items[key] = {file, durationSec: side.durationSec, hash};
     } else {
       const paceMult = hi && pace === 'slow' ? 0.97 : PACE_SPEED[pace];
       todo.push({key, text, out: path.join(runDir, file), hash, speed: Math.round(speed * langSpeed * paceMult * 100) / 100});
@@ -55,7 +59,7 @@ async function main() {
     const paceOf = new Map(narrationItems(plan).map((n) => [n.key, n.pace]));
     const res = await runPythonJob<TtsResult>(
       'tts_parler.py',
-      {speaker, pauseScale: 0.75, items: todo.map(({key, text, out}) => ({key, text, out, style: paceOf.get(key) ?? 'normal'}))},
+      {speaker, pauseScale: 0.75, items: todo.map(({key, text, out, hash}) => ({key, text, out, hash: `${hash}|${TUNING}`, style: paceOf.get(key) ?? 'normal'}))},
       (line) => log.info(`  tts | ${line}`),
       parlerPython(),
     );

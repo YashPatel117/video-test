@@ -148,6 +148,9 @@ async function main() {
       codec: 'h264',
       crf: 18,
       pixelFormat: 'yuv420p',
+      // JPEG frames are full range (0-255); without this the MP4 comes out yuvj420p / color_range=pc (QA error,
+      // crushed blacks in players that ignore the flag). bt709 = zscale to limited range + bt709 tags (Remotion 5 default).
+      colorSpace: 'bt709',
       imageFormat: 'jpeg',
       jpegQuality: 92,
       outputLocation: job.output,
