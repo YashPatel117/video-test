@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-15T06:12:08.371Z",
+  "updatedAt": "2026-11-15T17:40:24.450Z",
   "channel": {
     "last28": {
       "views": 17,
@@ -9,6 +9,258 @@
     }
   },
   "videos": {
+    "FUXBWLdhw-U": {
+      "videoId": "FUXBWLdhw-U",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "key": "long",
+      "kind": "long",
+      "title": "जेनसन हुआंग का इस्तीफ़ा: अब एनवीडिया का क्या होगा? | Nvidia CEO",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "format": "explainer",
+      "hook": "सोचिए… चार ट्रिलियन डॉलर की एक कंपनी। उसे तैंतीस साल तक चलाने वाला बॉस। और फिर, सिर्फ़ एक ही दिन में… वो कुर्सी खाली हो गई।",
+      "palette": "ocean",
+      "voice": "hm_omega",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "manual",
+      "durationSec": 470,
+      "url": "https://youtu.be/FUXBWLdhw-U",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T17:39:07Z",
+        "privacy": "private"
+      }
+    },
+    "GgIUTSrt59c": {
+      "videoId": "GgIUTSrt59c",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "key": "short1",
+      "kind": "short",
+      "title": "Nvidia CEO ने अचानक इस्तीफ़ा क्यों दिया? | Jensen Huang",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "format": "explainer",
+      "hook": "एनवीडिया के सीईओ जेनसन हुआंग ने अचानक इस्तीफ़ा क्यों दिया?",
+      "palette": "ocean",
+      "voice": "hm_omega",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "manual",
+      "durationSec": 56,
+      "url": "https://youtube.com/shorts/GgIUTSrt59c",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T17:39:53Z",
+        "privacy": "private"
+      }
+    },
+    "9nkZFHsckq4": {
+      "videoId": "9nkZFHsckq4",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "key": "short2",
+      "kind": "short",
+      "title": "अब कौन चलाएगा Nvidia? | Colette Kress",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "format": "explainer",
+      "hook": "चार ट्रिलियन डॉलर की एनवीडिया अब किसके हाथ में है?",
+      "palette": "ocean",
+      "voice": "hm_omega",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "manual",
+      "durationSec": 58,
+      "url": "https://youtube.com/shorts/9nkZFHsckq4",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T17:39:59Z",
+        "privacy": "private"
+      }
+    },
+    "OXDIUn1K1_I": {
+      "videoId": "OXDIUn1K1_I",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "key": "short3",
+      "kind": "short",
+      "title": "हुआंग गए, Nvidia शेयर में भूचाल | Stock Crash",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "format": "explainer",
+      "hook": "हुआंग गए, और कुछ ही घंटों में एनवीडिया के शेयर में भूचाल आ गया।",
+      "palette": "ocean",
+      "voice": "hm_omega",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "manual",
+      "durationSec": 59,
+      "url": "https://youtube.com/shorts/OXDIUn1K1_I",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T17:40:07Z",
+        "privacy": "private"
+      }
+    },
+    "8N02jv1TV6U": {
+      "videoId": "8N02jv1TV6U",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "key": "short4",
+      "kind": "short",
+      "title": "17 नवंबर: Nvidia का सबसे बड़ा इम्तिहान | Q3 Results",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "format": "explainer",
+      "hook": "एनवीडिया के लिए अगला मंगलवार सबसे बड़ा इम्तिहान है।",
+      "palette": "ocean",
+      "voice": "hm_omega",
+      "mood": "mysterious",
+      "captionStyle": "box",
+      "topicSource": "manual",
+      "durationSec": 56,
+      "url": "https://youtube.com/shorts/8N02jv1TV6U",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T17:40:15Z",
+        "privacy": "private"
+      }
+    },
+    "pQrOkwRHj-M": {
+      "videoId": "pQrOkwRHj-M",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-history-hi",
+      "contentType": "history",
+      "lang": "hi",
+      "key": "long",
+      "kind": "long",
+      "title": "भारत से ऑश्विट्ज़ तक: भुलाया गया नरसंहार | Roma Holocaust",
+      "topic": "Himmler's 1943 Order: How the Nazi Persecution of the Roma Became Genocide",
+      "format": "story",
+      "hook": "एक चौदह साल का लड़का था, रॉबर्ट राइनहार्ट, जर्मनी के शहर पिरमासेंस से। उसे ऑश्विट्ज़ भेजा गया, और फिर उसने अपनी आख़िरी चिट्ठी लिखी।",
+      "palette": "mono",
+      "voice": "hm_omega",
+      "mood": "ambient",
+      "captionStyle": "box",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 526,
+      "url": "https://youtu.be/pQrOkwRHj-M",
+      "stats": {
+        "views": 2,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T08:15:14Z",
+        "privacy": "public"
+      }
+    },
+    "kXqtYU2nzJ0": {
+      "videoId": "kXqtYU2nzJ0",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-history-hi",
+      "contentType": "history",
+      "lang": "hi",
+      "key": "short1",
+      "kind": "short",
+      "title": "भारत से निकले रोमा, नाज़ी कैंपों तक कैसे पहुँचे?",
+      "topic": "Himmler's 1943 Order: How the Nazi Persecution of the Roma Became Genocide",
+      "format": "story",
+      "hook": "भारत से निकले लोग, नाज़ी कैंपों तक कैसे पहुँचे?",
+      "palette": "mono",
+      "voice": "hm_omega",
+      "mood": "ambient",
+      "captionStyle": "box",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 56,
+      "url": "https://youtube.com/shorts/kXqtYU2nzJ0",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T08:15:45Z",
+        "privacy": "public"
+      }
+    },
+    "BOxnYo5Avrk": {
+      "videoId": "BOxnYo5Avrk",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-history-hi",
+      "contentType": "history",
+      "lang": "hi",
+      "key": "short2",
+      "kind": "short",
+      "title": "जब ऑश्विट्ज़ में कैदियों ने एसएस को पीछे हटाया",
+      "topic": "Himmler's 1943 Order: How the Nazi Persecution of the Roma Became Genocide",
+      "format": "story",
+      "hook": "क्या ऑश्विट्ज़ में कैदियों ने कभी एसएस को पीछे हटने पर मजबूर किया?",
+      "palette": "mono",
+      "voice": "hm_omega",
+      "mood": "ambient",
+      "captionStyle": "box",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 57,
+      "url": "https://youtube.com/shorts/BOxnYo5Avrk",
+      "stats": {
+        "views": 2,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T08:15:19Z",
+        "privacy": "public"
+      }
+    },
+    "K9q64W8I4rs": {
+      "videoId": "K9q64W8I4rs",
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-history-hi",
+      "contentType": "history",
+      "lang": "hi",
+      "key": "short3",
+      "kind": "short",
+      "title": "चौदह साल के रॉबर्ट की आख़िरी चिट्ठी",
+      "topic": "Himmler's 1943 Order: How the Nazi Persecution of the Roma Became Genocide",
+      "format": "story",
+      "hook": "एक आख़िरी चिट्ठी, और एक हुक्म, जिसने हज़ारों परिवार मिटा दिए।",
+      "palette": "mono",
+      "voice": "hm_omega",
+      "mood": "ambient",
+      "captionStyle": "box",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 66,
+      "url": "https://youtube.com/shorts/K9q64W8I4rs",
+      "stats": {
+        "views": 1,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-15T08:15:59Z",
+        "privacy": "public"
+      }
+    },
     "Pr-KIPi-r4o": {
       "videoId": "Pr-KIPi-r4o",
       "date": "2026-11-15",
@@ -30,11 +282,11 @@
       "durationSec": 458,
       "url": "https://youtu.be/Pr-KIPi-r4o",
       "stats": {
-        "views": 0,
+        "views": 5,
         "likes": 0,
         "comments": 0,
-        "publishedAt": "2026-11-15T03:42:29Z",
-        "privacy": "private"
+        "publishedAt": "2026-11-15T06:50:38Z",
+        "privacy": "public"
       }
     },
     "QkodyCG9t90": {
@@ -58,11 +310,11 @@
       "durationSec": 51,
       "url": "https://youtube.com/shorts/QkodyCG9t90",
       "stats": {
-        "views": 0,
-        "likes": 0,
+        "views": 18,
+        "likes": 1,
         "comments": 0,
-        "publishedAt": "2026-11-15T03:43:26Z",
-        "privacy": "private"
+        "publishedAt": "2026-11-15T06:53:27Z",
+        "privacy": "public"
       }
     },
     "LKOYDixNUys": {
@@ -86,11 +338,11 @@
       "durationSec": 55,
       "url": "https://youtube.com/shorts/LKOYDixNUys",
       "stats": {
-        "views": 0,
-        "likes": 0,
+        "views": 12,
+        "likes": 1,
         "comments": 0,
-        "publishedAt": "2026-11-15T03:43:34Z",
-        "privacy": "private"
+        "publishedAt": "2026-11-15T06:53:01Z",
+        "privacy": "public"
       }
     },
     "h9HHIlgVoTk": {
@@ -114,11 +366,11 @@
       "durationSec": 57,
       "url": "https://youtube.com/shorts/h9HHIlgVoTk",
       "stats": {
-        "views": 0,
-        "likes": 0,
+        "views": 197,
+        "likes": 6,
         "comments": 0,
-        "publishedAt": "2026-11-15T03:43:42Z",
-        "privacy": "private"
+        "publishedAt": "2026-11-15T06:52:25Z",
+        "privacy": "public"
       }
     },
     "E7CO2wxTO8c": {
@@ -142,7 +394,7 @@
       "durationSec": 479,
       "url": "https://youtu.be/E7CO2wxTO8c",
       "stats": {
-        "views": 13,
+        "views": 19,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:16Z",
@@ -170,8 +422,8 @@
       "durationSec": 58,
       "url": "https://youtube.com/shorts/VPa2-X7Nlcc",
       "stats": {
-        "views": 212,
-        "likes": 7,
+        "views": 218,
+        "likes": 8,
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:19Z",
         "privacy": "public"
@@ -282,7 +534,7 @@
       "durationSec": 48,
       "url": "https://youtube.com/shorts/cDaJcr2Jjj0",
       "stats": {
-        "views": 15,
+        "views": 18,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-13T20:40:48Z",
@@ -310,7 +562,7 @@
       "durationSec": 48,
       "url": "https://youtube.com/shorts/7TFYXxOfeTQ",
       "stats": {
-        "views": 48,
+        "views": 62,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-13T20:40:50Z",
@@ -338,9 +590,9 @@
       "durationSec": 43,
       "url": "https://youtube.com/shorts/vcDwjnnwkt4",
       "stats": {
-        "views": 93,
-        "likes": 2,
-        "comments": 1,
+        "views": 123,
+        "likes": 3,
+        "comments": 2,
         "publishedAt": "2026-11-13T20:39:08Z",
         "privacy": "public"
       }

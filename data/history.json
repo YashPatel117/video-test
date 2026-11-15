@@ -86,6 +86,28 @@
       ],
       "source": "https://en.wikipedia.org/wiki/The_Holocaust",
       "experiment": "shorts: 2 question hooks (short1, short2) vs 1 statement hook (short3), same voice, palette and length"
+    },
+    {
+      "date": "2026-11-15",
+      "channel": "main",
+      "runId": "2026-11-15-news-hi",
+      "contentType": "news",
+      "lang": "hi",
+      "topic": "Nvidia CEO Jensen Huang resigns: what happened, who Colette Kress is, how markets reacted, and what Nov 17 results mean for India",
+      "title": "जेनसन हुआंग का इस्तीफ़ा: अब एनवीडिया का क्या होगा? | Nvidia CEO",
+      "format": "explainer",
+      "palette": "ocean",
+      "captionStyle": "box",
+      "musicMood": "mysterious",
+      "voiceId": "hm_omega",
+      "hook": "सोचिए… चार ट्रिलियन डॉलर की एक कंपनी। उसे तैंतीस साल तक चलाने वाला बॉस। और फिर, सिर्फ़ एक ही दिन में… वो कुर्सी खाली हो गई।",
+      "shorts": [
+        "Nvidia CEO ने अचानक इस्तीफ़ा क्यों दिया? | Jensen Huang",
+        "अब कौन चलाएगा Nvidia? | Colette Kress",
+        "हुआंग गए, Nvidia शेयर में भूचाल | Stock Crash",
+        "17 नवंबर: Nvidia का सबसे बड़ा इम्तिहान | Q3 Results"
+      ],
+      "experiment": "shorts: 2 question hooks (why Huang resigned, who now runs Nvidia) vs 2 statement hooks (share-price shock, Nov 17 results test)"
     }
   ]
 }
