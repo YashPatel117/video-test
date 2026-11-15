@@ -1,5 +1,5 @@
 import React from 'react';
-import {LANG_LABEL, TYPE_LABEL, media, usePoll, type RunState, type RunSummary, type Stats} from './api';
+import {LANG_LABEL, TYPE_LABEL, media, usePoll, type RunState, type RunSummary, type Stats, type SystemInfo} from './api';
 import {Markdown} from './Panel';
 
 /**
@@ -79,7 +79,7 @@ export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown
 };
 
 /** History + YouTube views per video. */
-export const History: React.FC<{onOpen: (run: string) => void; insights?: string; channel?: string}> = ({onOpen, insights, channel}) => {
+export const History: React.FC<{onOpen: (run: string) => void; insights?: string; channel?: string; comments?: SystemInfo['comments']}> = ({onOpen, insights, channel, comments}) => {
   const data = usePoll<{runs: RunSummary[]; stats: Stats & {error?: string}}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 60_000);
   if (!data) return <div className="page muted">loading…</div>;
   const stat = (id?: string) => (id && data.stats[id] ? data.stats[id] : undefined);
@@ -113,6 +113,27 @@ export const History: React.FC<{onOpen: (run: string) => void; insights?: string
         </div>
         {data.stats.error && <div className="qa-warn">YouTube stats: {String(data.stats.error)}</div>}
       </div>
+      {comments && (
+        <div className="card" style={{marginBottom: 16}}>
+          <h3>
+            Comments · {comments.replied} replied · {comments.skipped} skipped{comments.lastRun ? ` · last run ${new Date(comments.lastRun).toLocaleString()}` : ''}
+          </h3>
+          {!comments.recent.length && <p className="muted">No comments handled yet — click “💬 reply to comments”.</p>}
+          <div className="list" style={{maxHeight: 360}}>
+            {comments.recent.map((c, i) => (
+              <div key={i} className="it">
+                <b>{c.author}</b>: {c.comment}
+                <small>
+                  {c.action === 'replied' ? `↳ ${c.reply}` : `skipped — ${c.reason}`} ·{' '}
+                  <a href={`https://www.youtube.com/watch?v=${c.videoId}`} target="_blank" rel="noreferrer">
+                    video
+                  </a>
+                </small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {insights !== undefined && (
         <div className="card" style={{marginBottom: 16}}>
           <h3>What the Analyst learned (data/insights.md)</h3>

@@ -27,7 +27,7 @@ import {assetsManifestPath, loadForRender, readJson, voiceManifestPath, type Ass
 import {killTree} from '../pipeline/lib/proc';
 import {CONTENT_TYPES, LANGS, channel, channels, createRun, listRuns, readRunMeta, runDirOf, runKey, type ContentType, type Lang} from '../pipeline/lib/runs';
 import {STAGES, readStatus, renderProgressPath, type RenderProgress, type RunStatus, type StageName} from '../pipeline/lib/status';
-import {accessToken, youtubeConfigured} from '../pipeline/lib/youtube';
+import {accessToken, canComment, youtubeConfigured} from '../pipeline/lib/youtube';
 import {countWords} from '../pipeline/schema';
 
 const PORT = Number(process.env.DASHBOARD_PORT ?? 4000);
@@ -314,7 +314,29 @@ function dirSize(p: string): number {
   return fs.readdirSync(p).reduce((n, f) => n + dirSize(path.join(p, f)), 0);
 }
 let sysCache: {at: number; data: unknown} = {at: 0, data: null};
+/** Whether the stored YouTube login can post comments (refreshed every 5 min). */
+let commentPerm: boolean | null = null;
+let commentPermAt = 0;
+async function refreshCommentPerm() {
+  if (Date.now() - commentPermAt < 5 * 60_000 || !youtubeConfigured()) return;
+  commentPermAt = Date.now();
+  try {
+    commentPerm = await canComment();
+  } catch {
+    commentPerm = null;
+  }
+}
+
+function commentsSummary() {
+  const st = readJson<{handled: Record<string, {videoId: string; author: string; comment: string; action: string; reply?: string; reason?: string; at: string}>; lastRun?: string}>(
+    path.join(ROOT, 'data', 'comments.json'),
+  );
+  const all = Object.values(st?.handled ?? {}).sort((a, b) => b.at.localeCompare(a.at));
+  return {lastRun: st?.lastRun, replied: all.filter((h) => h.action === 'replied').length, skipped: all.filter((h) => h.action === 'skipped').length, recent: all.slice(0, 25)};
+}
+
 function system() {
+  void refreshCommentPerm();
   if (Date.now() - sysCache.at < 30_000 && sysCache.data) return sysCache.data;
   const sched = spawnSync(process.execPath, [TSX_CLI, 'pipeline/tools/schedule.ts', 'status'], {cwd: ROOT, encoding: 'utf8'});
   let free: number | undefined;
@@ -345,6 +367,9 @@ function system() {
         youtubeApiKey: set('YT_API_KEY'),
       },
       channel: env('CHANNEL_NAME') ?? 'Orbit Notes',
+      commentPermission: commentPerm,
+      comments: commentsSummary(),
+      globalJobs: Object.fromEntries([...jobs].filter(([k]) => k.startsWith('__'))),
       today: todayLocal(),
     },
   };
@@ -389,6 +414,27 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
   const lock = lockInfo();
   const stage = body.stage as StageName | undefined;
   if (stage && !STAGES.includes(stage)) return {ok: false, message: 'bad stage'};
+  if (body.action === 'comments' || body.action === 'reconnect') {
+    const jobKey = body.action === 'comments' ? '__comments' : '__reconnect';
+    if (jobs.has(jobKey)) return {ok: false, message: body.action === 'comments' ? 'already replying to comments…' : 'a Google sign-in window is already open'};
+    const script = body.action === 'comments' ? 'pipeline/comments.ts' : 'pipeline/tools/youtube-auth.ts';
+    const logFile = path.join(ROOT, 'data', body.action === 'comments' ? 'comments.out' : 'auth.out');
+    const out = fs.openSync(logFile, 'a');
+    const child = spawn(process.execPath, [TSX_CLI, script, ...(body.channel ? ['--channel', body.channel] : [])], {cwd: ROOT, detached: true, stdio: ['ignore', out, out], env: process.env});
+    child.unref();
+    if (child.pid) {
+      jobs.set(jobKey, {action: body.action, pid: child.pid, startedAt: new Date().toISOString()});
+      child.on('exit', () => {
+        jobs.delete(jobKey);
+        sysCache.at = 0;
+        commentPermAt = 0;
+      });
+    }
+    return {
+      ok: true,
+      message: body.action === 'comments' ? 'replying to unanswered comments… (results appear in History → Comments)' : 'a Google sign-in window opened in your browser — allow access, then come back',
+    };
+  }
   if (body.action === 'new') {
     if (lock) return {ok: false, message: `a run is already in progress (${lock.run}, pid ${lock.pid})`};
     const type = body.type as ContentType;

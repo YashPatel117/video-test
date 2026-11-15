@@ -13,7 +13,20 @@ import fs from 'node:fs';
 import {Readable} from 'node:stream';
 import {env} from './env';
 
-export const YT_SCOPES = ['https://www.googleapis.com/auth/youtube', 'https://www.googleapis.com/auth/yt-analytics.readonly'];
+/** youtube: upload / update / thumbnails; force-ssl: comments (replies, Short → long-video comment); analytics: learning loop. */
+export const YT_SCOPES = [
+  'https://www.googleapis.com/auth/youtube',
+  'https://www.googleapis.com/auth/youtube.force-ssl',
+  'https://www.googleapis.com/auth/yt-analytics.readonly',
+];
+
+/** Scopes the stored refresh token actually has (to tell the user when a reconnect is needed). */
+export async function grantedScopes(): Promise<string[]> {
+  const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${await accessToken()}`);
+  const j = (await r.json()) as {scope?: string};
+  return (j.scope ?? '').split(' ').filter(Boolean);
+}
+export const canComment = async () => (await grantedScopes()).includes('https://www.googleapis.com/auth/youtube.force-ssl');
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

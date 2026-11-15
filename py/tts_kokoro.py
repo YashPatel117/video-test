@@ -101,6 +101,7 @@ def main() -> int:
     pipeline = KPipeline(lang_code=jobs.get("lang", "a"), repo_id="hexgrad/Kokoro-82M")
     voice = jobs.get("voice", "af_heart")
     speed = float(jobs.get("speed", 1.0))
+    pause_scale = float(jobs.get("pauseScale", 1.0))
     log(f"model ready in {time.time() - t0:.1f}s (voice={voice}, speed={speed}, lang={jobs.get('lang', 'a')})")
 
     results = []
@@ -121,7 +122,7 @@ def main() -> int:
                 continue
             pieces.append(trim_silence(np.concatenate(chunks).astype(np.float32)))
             if n < len(sentences) - 1:
-                pieces.append(np.zeros(int(pause / item_speed * SAMPLE_RATE), dtype=np.float32))
+                pieces.append(np.zeros(int(pause * pause_scale / item_speed * SAMPLE_RATE), dtype=np.float32))
         if not pieces:
             log(f"ERROR no audio produced for {item['key']!r}")
             return 1

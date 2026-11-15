@@ -25,14 +25,22 @@ async function main() {
   const manifest: VoiceManifest = {engine: 'kokoro', voiceId, speed, items: {}};
   const todo: {key: string; text: string; out: string; hash: string; speed: number}[] = [];
 
+  // Kokoro's Hindi voices read slowly and flatly: speak Hindi ~12 % faster, slow scenes only slightly slower,
+  // and shorter pauses. TUNING is stored in voice.json; a change re-synthesizes the lines.
+  const hi = plan.language === 'hi';
+  const langSpeed = hi ? 1.12 : 1;
+  const TUNING = hi ? 'hi-v2' : 'v1';
+  const reuse = prev && (prev.tuning ?? 'v1') === TUNING ? prev : undefined;
+  manifest.tuning = TUNING;
   for (const {key, text, pace} of narrationItems(plan)) {
     const hash = voiceHash(text, voiceId, speed, pace);
     const file = `audio/${fileSafe(key)}.wav`;
-    const cached = prev?.items[key];
+    const cached = reuse?.items[key];
     if (cached && cached.hash === hash && fs.existsSync(path.join(runDir, cached.file))) {
       manifest.items[key] = cached;
     } else {
-      todo.push({key, text, out: path.join(runDir, file), hash, speed: Math.round(speed * PACE_SPEED[pace] * 100) / 100});
+      const paceMult = hi && pace === 'slow' ? 0.97 : PACE_SPEED[pace];
+      todo.push({key, text, out: path.join(runDir, file), hash, speed: Math.round(speed * langSpeed * paceMult * 100) / 100});
     }
   }
   log.info(`voice: ${todo.length} to synthesize, ${Object.keys(manifest.items).length} reused (voice=${voiceId}, speed=${speed})`);
@@ -41,7 +49,7 @@ async function main() {
     const res = await runPythonJob<TtsResult>(
       'tts_kokoro.py',
       // Kokoro lang codes: a = American English, b = British English, h = Hindi.
-      {voice: voiceId, speed, lang: plan.language === 'hi' ? 'h' : voiceId.startsWith('b') ? 'b' : 'a', items: todo.map(({key, text, out, speed: sp}) => ({key, text, out, speed: sp}))},
+      {voice: voiceId, speed, pauseScale: hi ? 0.7 : 1, lang: plan.language === 'hi' ? 'h' : voiceId.startsWith('b') ? 'b' : 'a', items: todo.map(({key, text, out, speed: sp}) => ({key, text, out, speed: sp}))},
       (line) => log.info(`  tts | ${line}`),
     );
     for (const r of res.items) {

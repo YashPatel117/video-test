@@ -104,7 +104,7 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
 };
 
 const App: React.FC = () => {
-  const sys = usePoll<SystemInfo>('/api/system', 30_000);
+  const sys = usePoll<SystemInfo>('/api/system', 8_000);
   const [channel, setChannel] = useState<string | undefined>(readLocal('channel'));
   const runs = usePoll<{runs: RunSummary[]}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 15_000);
   const [run, setRun] = useState<string>();
@@ -194,6 +194,18 @@ const App: React.FC = () => {
         <span className="sys">
           disk free {gb(sys?.disk.free)} · YouTube {ch?.youtubeConnected ? '✓' : '✗'} · AI images {sys?.credentials.cloudflareAi ? '✓' : '✗'}
         </span>
+        {sys?.commentPermission === false && (
+          <button onClick={() => onAction({action: 'reconnect', channel})} title="one-time: grant the permission to post comment replies (opens Google sign-in)">
+            {sys.globalJobs.__reconnect ? '⏳ waiting for sign-in…' : '🔑 reconnect YouTube'}
+          </button>
+        )}
+        <button
+          disabled={!sys?.channels.find((c) => c.id === channel)?.youtubeConnected || Boolean(sys?.globalJobs.__comments) || sys?.commentPermission === false}
+          onClick={() => onAction({action: 'comments', channel})}
+          title={sys?.commentPermission === false ? 'reconnect YouTube first' : 'draft + post replies to every unanswered comment on all videos (spam / abuse is skipped)'}
+        >
+          {sys?.globalJobs.__comments ? '⏳ replying…' : '💬 reply to comments'}
+        </button>
         {s?.lock ? (
           <button className="danger" onClick={() => confirm('Stop the running pipeline?') && onAction({action: 'stop'})}>
             ■ stop
@@ -231,6 +243,7 @@ const App: React.FC = () => {
         <Review s={s} onAction={onAction} />
       ) : (
         <History
+          comments={sys?.comments}
           channel={channel}
           insights={s.learn.insights}
           onOpen={(r) => {

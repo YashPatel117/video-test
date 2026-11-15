@@ -17,9 +17,10 @@ import {instagramConfigured, maybeRefreshToken, publishReel, publishingQuota, r2
 import {longVideoResource, reelCaption, reelUsesAi, shortVideoResource} from './lib/metadata';
 import {assetsManifestPath, loadForRender, readJson, type AssetsManifest} from './lib/run';
 import {channel, listRuns, runDirOf} from './lib/runs';
-import {setPrivacy, setThumbnail, uploadVideo, useYoutubeChannel, youtubeConfigured} from './lib/youtube';
+import {comment} from './lib/comments';
+import {canComment, setPrivacy, setThumbnail, uploadVideo, useYoutubeChannel, youtubeConfigured} from './lib/youtube';
 
-type YtItem = {videoId: string; url: string; privacy: string; thumbnail?: 'set' | 'failed'; uploadedAt: string; privacyChangedAt?: string};
+type YtItem = {videoId: string; url: string; privacy: string; thumbnail?: 'set' | 'failed'; uploadedAt: string; privacyChangedAt?: string; linkComment?: string};
 type IgItem = {mediaId: string; permalink?: string; containerId: string; publishedAt: string};
 type UploadManifest = {youtube: Record<string, YtItem>; instagram: Record<string, IgItem>};
 
@@ -122,6 +123,20 @@ async function main() {
                 `youtube: could not make ${j.key} ${ytPrivacy} (${(e as Error).message}). Uploads from an unaudited API project stay ` +
                   'locked private — apply for the YouTube API audit (docs/UPLOADS.md).',
               );
+            }
+          }
+          // Shorts → long video: a channel comment with the link (the Studio "related video" field has no API).
+          const longId = m.youtube.long?.videoId;
+          if (approve && !dry && item && j.key !== 'long' && longId && item.privacy === 'public' && !item.linkComment) {
+            try {
+              if (await canComment()) {
+                const text = meta.lang === 'hi' ? `🎬 पूरी कहानी यहाँ देखें 👉 https://youtu.be/${longId}` : `🎬 Watch the full story 👉 https://youtu.be/${longId}`;
+                item.linkComment = await comment(item.videoId, text);
+                save();
+                log.info(`youtube: ${j.key} — posted "full video" comment (pin it in Studio if you like)`);
+              } else log.warn('youtube: no comment permission yet — reconnect YouTube in the dashboard to auto-link Shorts to the long video');
+            } catch (e) {
+              log.warn(`youtube: could not post the full-video comment on ${j.key}: ${(e as Error).message}`);
             }
           }
         } catch (e) {

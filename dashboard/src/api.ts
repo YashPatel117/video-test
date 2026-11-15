@@ -85,6 +85,10 @@ export type SystemInfo = {
   credentials: Record<string, boolean>;
   channel: string;
   today: string;
+  /** null = unknown (YouTube not connected); false = reconnect needed to post comments. */
+  commentPermission: boolean | null;
+  comments: {lastRun?: string; replied: number; skipped: number; recent: {videoId: string; author: string; comment: string; action: string; reply?: string; reason?: string; at: string}[]};
+  globalJobs: Record<string, {action: string; pid: number; startedAt: string}>;
 };
 
 /** URL of a file inside a run folder (run key = "channel/run-id"). */

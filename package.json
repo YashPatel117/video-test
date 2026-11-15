@@ -34,7 +34,8 @@
     "check:youtube": "tsx pipeline/tools/youtube-check.ts",
     "schedule": "tsx pipeline/tools/schedule.ts",
     "dashboard": "tsx dashboard/server.ts",
-    "dashboard:dev": "tsx dashboard/server.ts --dev"
+    "dashboard:dev": "tsx dashboard/server.ts --dev",
+    "comments": "tsx pipeline/comments.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1158.0",

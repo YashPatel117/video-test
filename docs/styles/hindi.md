@@ -3,6 +3,9 @@
 The Hindi voice (Kokoro `hf_alpha`, `hf_beta`, `hm_omega`, `hm_psi`) reads **Devanagari**. Write so it sounds like a
 popular Hindi YouTube narrator, not a government circular.
 
+- **Energy:** sound like a popular Hindi storyteller / news explainer — lively, curious, a little dramatic. Short, punchy
+  sentences; questions to the viewer; exclamations where they fit ("और यहीं से सब बदल गया!"). Use `pace: "slow"` only
+  for 2-4 key moments (hook, the big reveal, the last line); most scenes normal, quick lists `fast`.
 - **Everyday Hindustani**, the way people speak: "लेकिन", "असल में", "सोचिए", "यानी". Avoid heavy Sanskritised words
   (prefer "शुरुआत" over "प्रारंभ", "मदद" over "सहायता") and avoid Urdu words most viewers won't know.
 - **Write everything spoken in Devanagari**, including English names and terms the viewer knows in English:
