@@ -16,7 +16,7 @@ import {ROOT, createLogger, parseArgs, resolveRun} from './lib/cli';
 import {instagramConfigured, maybeRefreshToken, publishReel, publishingQuota, r2KeyFor} from './lib/instagram';
 import {longVideoResource, reelCaption, reelUsesAi, shortVideoResource} from './lib/metadata';
 import {assetsManifestPath, loadForRender, readJson, type AssetsManifest} from './lib/run';
-import {channel} from './lib/runs';
+import {channel, listRuns, runDirOf} from './lib/runs';
 import {setPrivacy, setThumbnail, uploadVideo, useYoutubeChannel, youtubeConfigured} from './lib/youtube';
 
 type YtItem = {videoId: string; url: string; privacy: string; thumbnail?: 'set' | 'failed'; uploadedAt: string; privacyChangedAt?: string};
@@ -25,6 +25,22 @@ type UploadManifest = {youtube: Record<string, YtItem>; instagram: Record<string
 
 async function main() {
   const args = parseArgs();
+  // `npm run publish` with no run: use the one run whose YouTube videos are still private (else list the choices).
+  if (args.approve && !args.run && !args.plan && !args.date) {
+    const waiting = listRuns().filter((r) => {
+      const up = readJson<UploadManifest>(path.join(runDirOf(r.channel, r.id), 'upload.json'));
+      return Object.values(up?.youtube ?? {}).some((v) => v.privacy !== 'public');
+    });
+    if (waiting.length !== 1) {
+      throw new Error(
+        waiting.length
+          ? `Several runs have private videos — pick one:\n${waiting.map((r) => `  npm run publish -- --run ${r.channel}/${r.id}`).join('\n')}`
+          : 'No run has private videos waiting. Upload first: npm run stage:upload -- --run <channel>/<run-id>',
+      );
+    }
+    args.run = `${waiting[0].channel}/${waiting[0].id}`;
+    console.log(`publish: the only run with private videos is ${args.run}`);
+  }
   const {date, runDir, meta, key} = resolveRun(args);
   useYoutubeChannel(channel(meta.channel).youtube);
   const log = createLogger(path.join(runDir, 'log.txt'));
@@ -46,7 +62,12 @@ async function main() {
     thumb: path.join(outDir, 'thumbnail.jpg'),
     short: (id: string) => path.join(outDir, `short-${id}.mp4`),
   };
-  const needed = [files.long, ...plan.shorts.map((s) => files.short(s.id))];
+  // Files are only needed for what still has to be uploaded (publishing uploaded videos needs just their ids).
+  const igWillPublish = approve && only !== 'youtube' && instagramConfigured().ok;
+  const needed = [
+    ...(m.youtube.long ? [] : [files.long]),
+    ...plan.shorts.filter((s) => !m.youtube[s.id] || (igWillPublish && !m.instagram[s.id])).map((s) => files.short(s.id)),
+  ];
   const missing = needed.filter((f) => !fs.existsSync(f));
   if (missing.length) throw new Error(`Missing rendered files (run stage:render first):\n${missing.map((f) => `  - ${path.relative(ROOT, f)}`).join('\n')}`);
 
