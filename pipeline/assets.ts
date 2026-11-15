@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import {layoutSegments, longSegments} from '../remotion/src/lib/timeline';
 import type {Scene} from './schema';
 import {cachedFilePath, placeFile, pruneCache} from './lib/cache';
@@ -416,11 +417,11 @@ async function main() {
     ...new Set(Object.values(manifest.items).flatMap((i) => i.credits ?? [])),
   ];
   fs.mkdirSync(path.join(runDir, 'assets'), {recursive: true});
-  fs.writeFileSync(assetsManifestPath(runDir), JSON.stringify(manifest, null, 2));
+  writeJsonAtomic(assetsManifestPath(runDir), manifest);
 
   for (const it of Object.values(manifest.items)) if (it.provider !== 'flux') usage[`${it.provider}:${it.id}`] = today;
   fs.mkdirSync(path.dirname(USAGE_FILE), {recursive: true});
-  fs.writeFileSync(USAGE_FILE, JSON.stringify(usage, null, 2));
+  writeJsonAtomic(USAGE_FILE, usage);
   const pruned = pruneCache();
 
   const n = Object.keys(manifest.items).length;

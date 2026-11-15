@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeFileAtomic} from './fsx';
 
 export function setEnvValue(key: string, value: string) {
   const file = path.join(process.cwd(), '.env');
@@ -15,6 +16,6 @@ export function setEnvValue(key: string, value: string) {
     if (lines.length && lines[lines.length - 1] === '') lines.pop();
     lines.push(line, '');
   }
-  fs.writeFileSync(file, lines.join('\n'));
+  writeFileAtomic(file, lines.join('\n'));
   process.env[key] = value;
 }

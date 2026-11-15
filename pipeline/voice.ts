@@ -10,6 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import {parlerPython, runPythonJob} from './lib/python';
 import {readRunMeta} from './lib/runs';
 import {PACE_SPEED} from './schema';
@@ -80,7 +81,7 @@ async function main() {
     }
   }
 
-  fs.writeFileSync(voiceManifestPath(runDir), JSON.stringify(manifest, null, 2));
+  writeJsonAtomic(voiceManifestPath(runDir), manifest);
   const total = Object.values(manifest.items).reduce((a, b) => a + b.durationSec, 0);
   const longTotal = plan.scenes.reduce((a, s) => a + (manifest.items[s.id]?.durationSec ?? 0), 0);
   log.info(`voice: wrote ${path.relative(process.cwd(), voiceManifestPath(runDir))} (${Object.keys(manifest.items).length} lines, ${total.toFixed(1)}s audio; long-video narration ${(longTotal / 60).toFixed(1)} min)`);

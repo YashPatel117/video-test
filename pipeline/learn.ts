@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import {FPS, layoutSegments, longSegments, shortSegments} from '../remotion/src/lib/timeline';
 import {channelTotals, liveStats, retention, videoAnalytics, type LiveStats, type Retention, type VideoAnalytics} from './lib/analytics';
 import {runClaude} from './lib/claude';
@@ -282,7 +283,7 @@ async function main() {
   try {
     const file = await pull(log);
     fs.mkdirSync(path.dirname(ANALYTICS_FILE), {recursive: true});
-    fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(file, null, 2) + '\n');
+    writeJsonAtomic(ANALYTICS_FILE, file);
     log.info(`learn: wrote ${path.relative(ROOT, ANALYTICS_FILE)}`);
 
     const age = fs.existsSync(INSIGHTS_FILE) ? (Date.now() - fs.statSync(INSIGHTS_FILE).mtimeMs) / 86_400_000 : Infinity;

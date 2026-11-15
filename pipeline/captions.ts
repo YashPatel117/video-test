@@ -4,8 +4,8 @@
  *
  * Usage: npm run stage:captions -- --date 2026-11-13   (or --plan ...) [--model small.en]
  */
-import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import type {CaptionsFile} from './schema';
 import {runPythonJob} from './lib/python';
 import {captionsPath, narrationItems, readJson, stageContext, voiceManifestPath, type VoiceManifest} from './lib/run';
@@ -39,8 +39,8 @@ async function main() {
       log.warn(`captions: "${r.key}" only ${(r.match * 100).toFixed(0)}% of script words heard — check pronunciation. Heard: "${r.heard}"`);
     }
   }
-  fs.writeFileSync(captionsPath(runDir), JSON.stringify(captions, null, 2));
-  fs.writeFileSync(path.join(runDir, 'captions.qa.json'), JSON.stringify(qa, null, 2));
+  writeJsonAtomic(captionsPath(runDir), captions);
+  writeJsonAtomic(path.join(runDir, 'captions.qa.json'), qa);
   const avg = res.items.reduce((a, r) => a + r.match, 0) / Math.max(1, res.items.length);
   log.info(`captions: wrote ${path.relative(process.cwd(), captionsPath(runDir))} (avg match ${(avg * 100).toFixed(1)}%)`);
 }

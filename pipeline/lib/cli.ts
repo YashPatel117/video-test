@@ -65,7 +65,7 @@ export function loadPlan(file: string): Loaded {
   if (!fs.existsSync(file)) throw new Error(`Plan not found: ${file}`);
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
   } catch (e) {
     throw new Error(`Plan is not valid JSON (${file}): ${(e as Error).message}`);
   }

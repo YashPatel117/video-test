@@ -8,6 +8,7 @@
 import {spawn} from 'node:child_process';
 import {ROOT} from './cli';
 import {env} from './env';
+import {killTree} from './proc';
 
 export type ClaudeOptions = {
   /** Built-in tools Claude may use (auto-approved). [] = no tools. */
@@ -57,7 +58,9 @@ export async function runClaude(prompt: string, opts: ClaudeOptions = {}): Promi
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {
-      child.kill();
+      // Windows runs claude.cmd through a shell: child.kill() would only end the shell and leave claude.exe running.
+      if (child.pid) void killTree(child.pid);
+      else child.kill();
       reject(new Error(`claude -p timed out after ${Math.round(timeoutMs / 60_000)} min`));
     }, timeoutMs);
     child.stdout.on('data', (d: Buffer) => (stdout += d.toString('utf8')));

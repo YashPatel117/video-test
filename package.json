@@ -16,6 +16,8 @@
     "validate": "tsx pipeline/validate.ts",
     "preview": "tsx pipeline/tools/preview-stills.ts",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "doctor": "tsx pipeline/tools/doctor.ts",
     "stage:topic": "tsx pipeline/topic.ts",
     "stage:research": "tsx pipeline/research.ts",
     "stage:plan": "tsx pipeline/plan.ts",

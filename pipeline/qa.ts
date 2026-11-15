@@ -12,9 +12,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
 import {analyze, probe} from './lib/media';
 import {assetsManifestPath, readJson, type AssetsManifest} from './lib/run';
+import {NARRATION_CHECK, garbledLines} from './lib/recovery';
 
 type Level = 'error' | 'warn' | 'ok';
 type Check = {name: string; level: Level; detail: string};
@@ -74,6 +76,9 @@ function checkInputs(runDir: string, language: string): Check[] {
     const low = Object.entries(cap).filter(([, v]) => v.match < minMatch);
     const avg = Object.values(cap).reduce((s, v) => s + v.match, 0) / Math.max(1, Object.keys(cap).length);
     c.push({name: 'captions', level: low.length ? 'warn' : 'ok', detail: `avg match ${(avg * 100).toFixed(1)}%${low.length ? `; low: ${low.map(([k, v]) => `${k} ${(v.match * 100).toFixed(0)}%`).join(', ')}` : ''}`});
+    // Far below the normal range = the voice probably skipped or garbled the line. Never auto-published (daily.ts).
+    const bad = garbledLines(cap, language);
+    if (bad.length) c.push({name: NARRATION_CHECK, level: 'warn', detail: `listen before publishing — probably garbled: ${bad.map((k) => `${k} ${(cap[k].match * 100).toFixed(0)}%`).join(', ')}`});
   } else c.push({name: 'captions', level: 'warn', detail: 'no captions.qa.json'});
   const assets = readJson<AssetsManifest>(assetsManifestPath(runDir));
   if (assets) c.push({name: 'assets', level: assets.missing.length ? 'warn' : 'ok', detail: assets.missing.length ? `missing: ${assets.missing.join(', ')}` : 'all resolved'});
@@ -102,7 +107,7 @@ async function main() {
     log.info(`qa: ${name}: ${bad.length ? bad.map((c) => `${c.level.toUpperCase()} ${c.name} (${c.detail})`).join('; ') : 'ok'}`);
   }
   const qa: QaFile = {date, ok: errors === 0, errors, warnings, files, checkedAt: new Date().toISOString()};
-  fs.writeFileSync(path.join(runDir, 'qa.json'), JSON.stringify(qa, null, 2) + '\n');
+  writeJsonAtomic(path.join(runDir, 'qa.json'), qa);
   log.info(`qa: ${errors} error(s), ${warnings} warning(s) → ${path.relative(ROOT, path.join(runDir, 'qa.json'))}`);
   if (errors) throw new Error(`${errors} QA error(s) — fix and re-render before uploading`);
 }

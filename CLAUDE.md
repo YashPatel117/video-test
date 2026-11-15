@@ -83,6 +83,32 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
+**Production runs on the Windows PC since 2026-11-15** (`C:\Projects\video-test`; first real run: news · hi · Parler,
+uploaded). Windows notes: PyPI over IPv6 stalls on this network (both venvs have `zz_prefer_ipv4.pth`); Parler needs
+`sentencepiece==0.2.0` (protobuf < 5); the GTX 1050 runs Parler at ~6× realtime (≈ 50 min of voice per long video).
+
+**Self-defence layer (2026-11-15) — how runs survive without a human.**
+- `npm run doctor [-- --fix | --quick | --no-claude]` (`pipeline/lib/doctor.ts`): tools, disk, venvs, package imports,
+  GPU, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
+  `daily` runs the quick checks first (preflight) and stops in seconds if the PC is not ready.
+- `daily` (`runStageResilient`, rules in `pipeline/lib/recovery.ts`, tested): stage output tail is classified —
+  connection errors → retry after 30 s / 180 s; Claude usage limit → sleep until the reset time in the message
+  (+2 min, ≤ 3 waits), then continue; Parler voice fatal twice → run.json `voiceEngine` becomes kokoro
+  (`voiceFallback` = reason) and the run carries on. Everything else fails as before.
+- Narration self-repair: after captions, lines under the floor (`CAPTION_FLOOR` hi 0.30 / en 0.50, env
+  `QA_CAPTION_FLOOR_HI|EN`) are deleted and re-spoken (Parler only — Kokoro is deterministic), max 2 rounds. Lines
+  still under the floor become QA warning `narration`, which **blocks auto-publish** (upload stays private).
+- `tts_parler.py`: sentences < 3 words are joined to a neighbour, empty/silent generations retried 3×, every finished
+  WAV gets `<wav>.json` (hash|tuning) so a crash keeps the finished lines.
+- Run settings `skipUpload` / `autoPublish` live in run.json (resume keeps them; `--no-skip-upload`,
+  `--no-auto-publish` clear them).
+- Python jobs run with `HF_HUB_OFFLINE=1` (models from the local cache; one automatic online retry if a file is
+  missing). State files are written atomically (`lib/fsx.ts`); JSON readers accept a BOM.
+- Python versions are pinned: `py/constraints.txt`, `py/constraints-parler.txt` (pip `-c`), Parler by commit.
+- Render: `colorSpace: 'bt709'` (without it the MP4s are full-range yuvj420p and QA rejects them).
+- `npm test` (node:test via tsx, `tests/`): recovery rules, atomic writes, JSON extraction, timeline, Parler splitter.
+- Dashboard on the phone: `DASHBOARD_LAN=1` + key link (docs/WINDOWS.md §10).
+
 **Channels, content types, languages (2026-11-15) — read this first.**
 - Runs are no longer one-per-date. A run = channel + content type + language:
   `runs/<channel>/<YYYY-MM-DD>-<type>-<lang>[-N]/` with `run.json` (`lib/runs.ts`). Run key: `main/2026-11-15-history-hi`.

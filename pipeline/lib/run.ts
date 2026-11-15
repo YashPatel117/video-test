@@ -70,7 +70,8 @@ export const musicManifestPath = (runDir: string) => path.join(runDir, 'audio', 
 export const captionsPath = (runDir: string) => path.join(runDir, 'captions.json');
 
 export function readJson<T>(file: string): T | undefined {
-  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as T) : undefined;
+  // A leading BOM (Notepad / PowerShell add one) is not valid JSON — drop it.
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) as T) : undefined;
 }
 
 /** Common stage boilerplate: args, plan, run dir, logger. */

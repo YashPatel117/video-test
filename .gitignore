@@ -46,3 +46,4 @@ samples/live/*
 # local tool logs
 data/*.out
 data/*.log
+samples/render-progress.json

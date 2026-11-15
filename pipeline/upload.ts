@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './lib/fsx';
 import {ROOT, createLogger, parseArgs, resolveRun} from './lib/cli';
 import {instagramConfigured, maybeRefreshToken, publishReel, publishingQuota, r2KeyFor} from './lib/instagram';
 import {longVideoResource, reelCaption, reelUsesAi, shortVideoResource} from './lib/metadata';
@@ -56,7 +57,7 @@ async function main() {
   const {plan} = loadForRender(planPath, (m) => log.warn(m));
   const assets = readJson<AssetsManifest>(assetsManifestPath(runDir));
   const m: UploadManifest = (!args.force && readJson<UploadManifest>(manifestFile)) || {youtube: {}, instagram: {}};
-  const save = () => !dry && fs.writeFileSync(manifestFile, JSON.stringify(m, null, 2) + '\n');
+  const save = () => !dry && writeJsonAtomic(manifestFile, m);
 
   const files = {
     long: path.join(outDir, 'long.mp4'),

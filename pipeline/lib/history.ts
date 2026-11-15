@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './fsx';
 import type {Plan} from '../schema';
 import {ROOT} from './cli';
 
@@ -68,7 +69,7 @@ export function recordRun(plan: Plan, meta: {channel: string; id: string; conten
   };
   h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entry].sort((a, b) => a.date.localeCompare(b.date));
   fs.mkdirSync(path.dirname(HISTORY_FILE), {recursive: true});
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(h, null, 2) + '\n');
+  writeJsonAtomic(HISTORY_FILE, h);
 }
 
 const STOP = new Set(

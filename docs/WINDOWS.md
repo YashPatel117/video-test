@@ -118,7 +118,14 @@ npm run typecheck        # must finish without errors
 ```powershell
 py -3.12 -m venv py\.venv
 py\.venv\Scripts\python -m pip install --upgrade pip
-py\.venv\Scripts\python -m pip install --default-timeout=180 --retries 10 -r py\requirements.txt
+py\.venv\Scripts\python -m pip install --default-timeout=180 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu -c py\constraints.txt
+py\.venv\Scripts\python -m pip install --default-timeout=180 --retries 10 -r py\requirements.txt -c py\constraints.txt
+```
+`-c py\constraints.txt` installs the exact versions that are known to work together (never "the newest").
+If pip is extremely slow or says `from versions: none`: this network's IPv6 route to PyPI is broken — put the
+IPv4-first file into the venv, then rerun (also for `py\.venv-parler` in step 8):
+```powershell
+Set-Content -Encoding ascii py\.venv\Lib\site-packages\zz_prefer_ipv4.pth "import socket; socket.__dict__.setdefault('_gai_orig', socket.getaddrinfo); socket.getaddrinfo = lambda *a, **k: sorted(__import__('socket')._gai_orig(*a, **k), key=lambda r: r[0] != __import__('socket').AF_INET)"
 ```
 Check:
 ```powershell
@@ -135,7 +142,7 @@ It needs its **own** environment (its library versions would break Kokoro / Whis
 ```powershell
 py -3.12 -m venv py\.venv-parler
 py\.venv-parler\Scripts\python -m pip install --upgrade pip setuptools wheel
-py\.venv-parler\Scripts\python -m pip install --default-timeout=180 torch torchaudio --index-url https://download.pytorch.org/whl/cu126
+py\.venv-parler\Scripts\python -m pip install --default-timeout=180 torch torchaudio --index-url https://download.pytorch.org/whl/cu126 -c py\constraints-parler.txt
 py\.venv-parler\Scripts\python -c "import torch; print('cuda', torch.cuda.is_available()); print(torch.zeros(2).cuda() + 1)"
 ```
 - Must print `cuda True` and `tensor([1., 1.], device='cuda:0')`.
@@ -145,9 +152,10 @@ py\.venv-parler\Scripts\python -c "import torch; print('cuda', torch.cuda.is_ava
 
 **8b. Install Parler-TTS:**
 ```powershell
-py\.venv-parler\Scripts\python -m pip install --default-timeout=180 --retries 10 --no-build-isolation "git+https://github.com/huggingface/parler-tts.git" soundfile "sentencepiece==0.2.0"
+py\.venv-parler\Scripts\python -m pip install --default-timeout=180 --retries 10 --no-build-isolation "git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68" soundfile "sentencepiece==0.2.0" -c py\constraints-parler.txt
 py\.venv-parler\Scripts\python -c "import parler_tts, torch; print('parler ok', torch.__version__, 'cuda', torch.cuda.is_available())"
 ```
+(Parler is pinned to the exact commit that works here, the rest to `py\constraints-parler.txt`.)
 `sentencepiece==0.2.0` is required: 0.2.1+ needs protobuf ≥ 5, but Parler's `descript-audiotools` pins protobuf < 5 →
 the voice stage dies with `cannot import name 'runtime_version' from 'google.protobuf'`.
 If it reinstalled a CPU torch (`cuda False` now), repeat the torch line of 8a.
@@ -171,6 +179,9 @@ If it reinstalled a CPU torch (`cuda False` now), repeat the torch line of 8a.
 ## 9. Verify everything (in this order)
 
 ```powershell
+npm run doctor -- --fix        # checks EVERYTHING (tools, both Pythons, GPU, models, Claude + YouTube login), downloads
+                               # missing models, and prints the exact fix for anything that is wrong. Must end "All good".
+npm test                       # the project's own tests (seconds)
 npm run check:youtube          # → "channel: Nuvantar (UClVq3zUUyVLAFdk_NTSLjgg)"  (proves .env + YouTube login)
 npm run render:sample          # offline sample video; first run downloads Kokoro, Whisper and Remotion's Chrome (~10 min)
 npm run dashboard              # open http://localhost:4000 — leave this PowerShell window open

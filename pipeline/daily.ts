@@ -1,5 +1,5 @@
 /**
- * The pipeline for one run: topic → research → plan → assets → voice → captions → music → render → qa → upload → learn
+ * The pipeline for one run: topic â†’ research â†’ plan â†’ assets â†’ voice â†’ captions â†’ music â†’ render â†’ qa â†’ upload â†’ learn
  * (YouTube private; publishing waits for `npm run publish`). Each stage is its own process (same scripts as
  * `npm run stage:<name>`), so a failed run can be resumed with --from.
  *
@@ -13,6 +13,14 @@
  *   --only    run just that stage (dashboard "retry"); no final notification / cleanup
  *   --auto-publish   after the upload, make the videos public right away if QA passed (no manual approval)
  *
+ * Self-defence (so a run needs no babysitting):
+ *   - preflight: the quick health checks of `npm run doctor` run first; a missing tool stops the run in seconds
+ *   - a stage that fails on a dropped connection is tried again (3 tries); a Claude usage limit is waited out
+ *   - Parler voice keeps failing â†’ the run switches to the Kokoro voice and carries on
+ *   - a narration line Whisper could barely hear back is spoken again (Parler), up to 2 rounds
+ *   - --skip-upload / --auto-publish are remembered in run.json, so a resume behaves like the first start
+ *     (--no-skip-upload / --no-auto-publish switch them off again)
+ *
  * Extras: a lock so two runs never overlap, a notification on failure and when the videos are ready (desktop +
  * optional NOTIFY_URL webhook), the run is recorded in data/history.json once rendered, old runs / cache pruned
  * (KEEP_RUNS_DAYS, default 14). Live state for the dashboard: <run>/status.json (lib/status.ts).
@@ -22,11 +30,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pruneCache} from './lib/cache';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun, todayLocal} from './lib/cli';
+import {printChecks, quickChecks} from './lib/doctor';
 import {env} from './lib/env';
 import {recordRun} from './lib/history';
 import {notify} from './lib/notify';
 import {alive, killTree} from './lib/proc';
+import {NARRATION_CHECK, classifyFailure, garbledLines} from './lib/recovery';
 import {pruneRuns} from './lib/retention';
+import {readJson, voiceManifestPath, type VoiceManifest} from './lib/run';
 import {CONTENT_TYPES, LANGS, createRun, readRunMeta, runDirOf, runKey, writeRunMeta, type ContentType, type Lang, type RunMeta} from './lib/runs';
 import {STAGES, updateStatus, type StageName} from './lib/status';
 import type {TopicFile} from './topic';
@@ -39,16 +50,110 @@ const LOCK = path.join(ROOT, 'runs', '.daily.lock');
 let currentChild: number | undefined;
 let stopping = false;
 
-function runStage(script: string, args: string[]): Promise<number> {
+/** Runs one stage script. Its output is passed through; the last part is kept to see why it failed. */
+function runStage(script: string, args: string[]): Promise<{code: number; tail: string}> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [TSX_CLI, path.join('pipeline', script), ...args], {cwd: ROOT, stdio: 'inherit'});
+    const child = spawn(process.execPath, [TSX_CLI, path.join('pipeline', script), ...args], {cwd: ROOT, stdio: ['inherit', 'pipe', 'pipe']});
     currentChild = child.pid;
+    let tail = '';
+    const keep = (out: NodeJS.WriteStream) => (d: Buffer) => {
+      out.write(d);
+      tail = (tail + d.toString('utf8')).slice(-6000);
+    };
+    child.stdout.on('data', keep(process.stdout));
+    child.stderr.on('data', keep(process.stderr));
     child.on('error', reject);
     child.on('close', (c) => {
       currentChild = undefined;
-      resolve(c ?? 1);
+      resolve({code: c ?? 1, tail});
     });
   });
+}
+
+type Log = ReturnType<typeof createLogger>;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const clock = (d: Date) => d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const NETWORK_WAITS_SEC = [30, 180];
+const MAX_LIMIT_WAITS = 3;
+const MAX_LIMIT_WAIT_MS = 8 * 3600_000;
+
+/**
+ * A stage with self-repair: network failure â†’ wait and retry; Claude limit â†’ wait for the reset;
+ * Parler voice failing twice â†’ switch this run to Kokoro. Anything else is returned as a failure.
+ */
+async function runStageResilient(stage: Stage, args: string[], runDir: string, log: Log): Promise<number> {
+  let networkTries = 0;
+  let limitWaits = 0;
+  let voiceTries = 0;
+  for (;;) {
+    const {code, tail} = await runStage(`${stage}.ts`, args);
+    if (code === 0 || stopping) return code;
+    const f = classifyFailure(tail);
+    if (f.kind === 'limit' && limitWaits < MAX_LIMIT_WAITS) {
+      limitWaits++;
+      const waitMs = Math.min(Math.max(f.resumeAt.getTime() - Date.now(), 60_000), MAX_LIMIT_WAIT_MS);
+      const until = new Date(Date.now() + waitMs);
+      log.warn(`daily: ${stage} hit the Claude usage limit â€” waiting until ${clock(until)}, then it continues by itself`);
+      await notify('Video pipeline is waiting', `Claude usage limit reached. The run continues by itself at ${clock(until)}.`);
+      await sleep(waitMs);
+      continue;
+    }
+    if (f.kind === 'network' && networkTries < NETWORK_WAITS_SEC.length) {
+      const wait = NETWORK_WAITS_SEC[networkTries++];
+      log.warn(`daily: ${stage} failed on a connection problem (${f.detail}) â€” trying again in ${wait} s (try ${networkTries + 1} of ${NETWORK_WAITS_SEC.length + 1})`);
+      await sleep(wait * 1000);
+      continue;
+    }
+    if (stage === 'voice' && f.kind === 'fatal') {
+      const meta = readRunMeta(runDir);
+      if (meta.voiceEngine === 'parler') {
+        if (++voiceTries < 2) {
+          log.warn('daily: the Parler voice failed â€” trying once more (finished lines are kept)');
+          continue;
+        }
+        const why = tail
+          .split(/\r?\n/)
+          .filter((l) => l.trim())
+          .slice(-3)
+          .join(' | ')
+          .slice(0, 300);
+        writeRunMeta({...meta, voiceEngine: 'kokoro', voiceFallback: why});
+        log.warn(`daily: the Parler voice failed twice â€” this run switches to the Kokoro voice (${why})`);
+        await notify('Video pipeline: voice switched', 'The Parler voice failed twice; this run uses the Kokoro voice instead.');
+        continue;
+      }
+    }
+    return code;
+  }
+}
+
+/**
+ * After captions: lines Whisper could barely hear back were probably skipped or garbled by the voice.
+ * Parler speaks a little differently every time, so say those lines again (max 2 rounds), then re-caption.
+ * Kokoro always says a line the same way â€” nothing to retry; QA flags it for a listen instead.
+ */
+async function healNarration(runDir: string, key: string, lang: string, log: Log): Promise<void> {
+  const qaFile = path.join(runDir, 'captions.qa.json');
+  for (let round = 1; round <= 2; round++) {
+    const bad = garbledLines(readJson<Record<string, {match: number}>>(qaFile), lang);
+    if (!bad.length) return;
+    const voice = readJson<VoiceManifest>(voiceManifestPath(runDir));
+    if (!voice || voice.engine !== 'parler') {
+      log.warn(`daily: narration may be garbled in ${bad.join(', ')} â€” listen to these before publishing`);
+      return;
+    }
+    log.warn(`daily: narration barely understood in ${bad.join(', ')} â€” speaking ${bad.length === 1 ? 'that line' : 'those lines'} again (round ${round} of 2)`);
+    for (const k of bad) {
+      const file = voice.items[k]?.file;
+      if (!file) continue;
+      fs.rmSync(path.join(runDir, file), {force: true});
+      fs.rmSync(path.join(runDir, `${file}.json`), {force: true});
+    }
+    if ((await runStage('voice.ts', ['--run', key])).code !== 0 || stopping) return;
+    if ((await runStage('captions.ts', ['--run', key])).code !== 0 || stopping) return;
+  }
+  const still = garbledLines(readJson<Record<string, {match: number}>>(qaFile), lang);
+  if (still.length) log.warn(`daily: still unclear after 2 retries: ${still.join(', ')} â€” listen to these before publishing`);
 }
 
 function checkLock() {
@@ -81,7 +186,7 @@ function record(runDir: string, meta: RunMeta) {
   return plan;
 }
 
-/** --run/--date → existing run; otherwise a new run from --type / --lang / --topic / --channel. */
+/** --run/--date â†’ existing run; otherwise a new run from --type / --lang / --topic / --channel. */
 function openRun(args: Record<string, string | true>): {runDir: string; meta: RunMeta; created: boolean} {
   if (typeof args.run === 'string' || typeof args.date === 'string') {
     const {runDir, meta} = resolveRun(args);
@@ -122,8 +227,31 @@ async function main() {
   if (only && !STAGES.includes(only)) throw new Error(`--only must be one of ${STAGES.join(', ')}`);
   const todo = only ? [only] : STAGES.slice(STAGES.indexOf(from));
 
+  // Run settings live in run.json: a resume / "run from here" keeps what the run was started with.
+  const setting = (flag: 'skip-upload' | 'auto-publish', field: 'skipUpload' | 'autoPublish') => {
+    const before = meta[field];
+    if (args[flag]) meta[field] = true;
+    else if (args[`no-${flag}`]) meta[field] = false;
+    if (meta[field] !== before) writeRunMeta(meta);
+    return Boolean(meta[field]);
+  };
+  const skipUpload = setting('skip-upload', 'skipUpload');
+  const autoPublish = setting('auto-publish', 'autoPublish');
+
+  // Preflight: stop in seconds, with the fix, instead of failing 40 minutes into the run.
+  const checks = quickChecks({
+    claude: todo.some((s) => ['topic', 'research', 'plan', 'learn'].includes(s)),
+    parler: meta.lang === 'hi' && meta.voiceEngine === 'parler' && todo.includes('voice'),
+    lang: meta.lang,
+    upload: todo.includes('upload') && !skipUpload,
+    channel: meta.channel,
+  });
+  const problems = checks.filter((c) => c.level !== 'ok');
+  if (problems.length) printChecks(problems, (l) => log.warn(`preflight: ${l}`));
+  if (problems.some((c) => c.level === 'error')) throw new Error('this PC is not ready for a run â€” fix the ERROR lines above (details: npm run doctor)');
+
   const t0 = Date.now();
-  log.info(`daily: ${key} (${only ? `only ${only}` : `from ${from}`}${args['skip-upload'] ? ', skip upload' : ''}) pid ${process.pid}`);
+  log.info(`daily: ${key} (${only ? `only ${only}` : `from ${from}`}${skipUpload ? ', skip upload' : ''}${autoPublish ? ', auto-publish' : ''}) pid ${process.pid}`);
   const now = () => new Date().toISOString();
   updateStatus(runDir, date, (s) => {
     Object.assign(s, {state: 'running', pid: process.pid, startedAt: now(), endedAt: undefined, current: undefined});
@@ -141,7 +269,7 @@ async function main() {
     process.on(sig, async () => {
       if (stopping) return;
       stopping = true;
-      log.warn(`daily: ${sig} — stopping`);
+      log.warn(`daily: ${sig} â€” stopping`);
       if (currentChild) await killTree(currentChild);
       updateStatus(runDir, date, (s) => {
         const st = s.current && s.stages[s.current];
@@ -152,7 +280,7 @@ async function main() {
   }
 
   for (const stage of todo) {
-    if (stage === 'upload' && args['skip-upload']) {
+    if (stage === 'upload' && skipUpload) {
       log.info('daily: upload skipped (--skip-upload)');
       updateStatus(runDir, date, (s) => void (s.stages.upload = {state: 'skipped'}));
       continue;
@@ -160,17 +288,18 @@ async function main() {
     const extra: string[] = [];
     if ((stage === 'topic' || stage === 'research' || stage === 'plan') && args.fresh) extra.push('--force');
     const s0 = Date.now();
-    log.info(`daily: ── ${stage} ──`);
+    log.info(`daily: â”€â”€ ${stage} â”€â”€`);
     updateStatus(runDir, date, (s) => {
       s.current = stage;
       s.stages[stage] = {state: 'running', startedAt: now()};
     });
-    const code = await runStage(`${stage}.ts`, ['--run', key, ...extra]);
+    const code = await runStageResilient(stage, ['--run', key, ...extra], runDir, log);
+    if (code === 0 && stage === 'captions' && !stopping) await healNarration(runDir, key, meta.lang, log);
     if (stopping) await new Promise(() => undefined); // the signal handler finishes up and exits
     updateStatus(runDir, date, (s) => {
       const st = s.stages[stage]!;
       Object.assign(st, {state: code === 0 ? 'done' : 'failed', endedAt: now(), durationMs: Date.now() - s0});
-      if (code !== 0) st.error = `exit ${code} — see log`;
+      if (code !== 0) st.error = `exit ${code} â€” see log`;
     });
     if (code !== 0) {
       const resume = `npm run daily -- --run ${key} --from ${stage}`;
@@ -187,13 +316,18 @@ async function main() {
   }
 
   // Optional: publish immediately when QA passed (the owner chose "publish automatically" for this run).
-  if (args['auto-publish'] && !args['skip-upload'] && !only) {
-    const qa = fs.existsSync(path.join(runDir, 'qa.json')) ? (JSON.parse(fs.readFileSync(path.join(runDir, 'qa.json'), 'utf8')) as {ok: boolean}) : undefined;
-    if (qa?.ok) {
-      log.info('daily: auto-publish — QA passed, making the videos public');
-      const code = await runStage('upload.ts', ['--run', key, '--approve']);
-      if (code !== 0) log.error(`daily: auto-publish failed (exit ${code}) — publish from the dashboard Review tab`);
-    } else log.warn('daily: auto-publish skipped — QA did not pass; review and publish from the dashboard');
+  type Qa = {ok: boolean; files?: Record<string, {name: string; level: string; detail: string}[]>};
+  const qa = readJson<Qa>(path.join(runDir, 'qa.json'));
+  const listenFirst = Object.values(qa?.files ?? {})
+    .flat()
+    .find((c) => c.name === NARRATION_CHECK && c.level !== 'ok')?.detail;
+  if (autoPublish && !skipUpload && !only) {
+    if (qa?.ok && listenFirst) log.warn(`daily: auto-publish skipped â€” ${listenFirst}. The videos stay private until you approve them.`);
+    else if (qa?.ok) {
+      log.info('daily: auto-publish â€” QA passed, making the videos public');
+      const {code} = await runStage('upload.ts', ['--run', key, '--approve']);
+      if (code !== 0) log.error(`daily: auto-publish failed (exit ${code}) â€” publish from the dashboard Review tab`);
+    } else log.warn('daily: auto-publish skipped â€” QA did not pass; review and publish from the dashboard');
   }
   updateStatus(runDir, date, (s) => {
     Object.assign(s, {state: 'done', endedAt: now(), current: undefined});
@@ -205,7 +339,7 @@ async function main() {
     ? (JSON.parse(fs.readFileSync(path.join(runDir, 'upload.json'), 'utf8')) as {youtube?: Record<string, {url: string}>})
     : undefined;
   const link = upload?.youtube?.long?.url;
-  log.info(`daily: finished in ${((Date.now() - t0) / 60_000).toFixed(1)} min → ${path.relative(ROOT, path.join(runDir, 'out'))}/`);
+  log.info(`daily: finished in ${((Date.now() - t0) / 60_000).toFixed(1)} min â†’ ${path.relative(ROOT, path.join(runDir, 'out'))}/`);
 
   // Housekeeping (never fails the run).
   try {
@@ -219,7 +353,7 @@ async function main() {
 
   await notify(
     'Videos ready for review',
-    `"${plan.long.title}"${link ? ` — private on YouTube: ${link}` : ''}. Approve with: npm run publish -- --run ${key}`,
+    `"${plan.long.title}"${link ? ` â€” on YouTube: ${link}` : ''}.${listenFirst ? ` Before publishing: ${listenFirst}.` : ''} Approve in the dashboard (Review tab).`,
   );
 }
 

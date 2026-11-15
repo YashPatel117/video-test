@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeJsonAtomic} from './fsx';
 
 export const CONTENT_TYPES = ['space', 'history', 'news'] as const;
 export type ContentType = (typeof CONTENT_TYPES)[number];
@@ -29,6 +30,11 @@ export type RunMeta = {
   topicInput?: string;
   /** Narration engine: kokoro (fast, default) or parler (AI4Bharat Indic Parler-TTS — more natural Hindi, slower). */
   voiceEngine?: 'kokoro' | 'parler';
+  /** Set when Parler kept failing and the run switched to Kokoro by itself (the reason, for the dashboard / log). */
+  voiceFallback?: string;
+  /** Run settings, remembered so "resume" / "run from here" behave like the original start (daily.ts). */
+  skipUpload?: boolean;
+  autoPublish?: boolean;
   createdAt: string;
 };
 
@@ -57,7 +63,7 @@ const isRunId = (s: string) => /^\d{4}-\d{2}-\d{2}(-[a-z]+-[a-z]{2})?(-\d+)?$/.t
 /** run.json, or defaults inferred from the folder (older runs). */
 export function readRunMeta(runDir: string): RunMeta {
   const file = path.join(runDir, 'run.json');
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as RunMeta;
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) as RunMeta;
   const id = path.basename(runDir);
   const parent = path.basename(path.dirname(runDir));
   const m = /^(\d{4}-\d{2}-\d{2})(?:-([a-z]+)-([a-z]{2}))?/.exec(id);
@@ -75,7 +81,7 @@ export function readRunMeta(runDir: string): RunMeta {
 export function writeRunMeta(meta: RunMeta) {
   const dir = runDirOf(meta.channel, meta.id);
   fs.mkdirSync(dir, {recursive: true});
-  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify(meta, null, 2) + '\n');
+  writeJsonAtomic(path.join(dir, 'run.json'), meta);
 }
 
 /** Creates a new run folder (unique id: date-type-lang, then -2, -3 … if taken). */
