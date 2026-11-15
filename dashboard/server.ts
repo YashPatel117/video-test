@@ -1,6 +1,9 @@
 /**
  * Content Factory dashboard — local web UI for the pipeline (ROADMAP Phase 7).
  *   npm run dashboard  →  http://localhost:4000   (bound to 127.0.0.1 only)
+ *   DASHBOARD_LAN=1 in .env → also reachable from the local network (phone on the same Wi-Fi). Other devices
+ *   must open the printed link once (?key=DASHBOARD_KEY, generated into .env) — it sets a cookie; requests
+ *   without it get 401. This PC (loopback) never needs the key.
  *
  * - Builds dashboard/src (React) with esbuild in memory; rebuilds on change with --dev.
  * - GET  /api/runs                 runs + history + YouTube stats
@@ -16,8 +19,10 @@
  */
 import * as esbuild from 'esbuild';
 import {spawn, spawnSync} from 'node:child_process';
+import {randomBytes, timingSafeEqual} from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import {FPS, layoutSegments, longSegments, shortSegments} from '../remotion/src/lib/timeline';
 import {ROOT, loadPlan, todayLocal} from '../pipeline/lib/cli';
@@ -29,8 +34,26 @@ import {CONTENT_TYPES, LANGS, channel, channels, createRun, listRuns, readRunMet
 import {STAGES, readStatus, renderProgressPath, type RenderProgress, type RunStatus, type StageName} from '../pipeline/lib/status';
 import {accessToken, canComment, resetYoutubeToken, youtubeConfigured} from '../pipeline/lib/youtube';
 import {countWords} from '../pipeline/schema';
+import {setEnvValue} from '../pipeline/lib/envfile';
 
 const PORT = Number(process.env.DASHBOARD_PORT ?? 4000);
+const LAN = /^(1|true|yes)$/i.test(env('DASHBOARD_LAN') ?? '');
+const LAN_KEY = LAN ? (env('DASHBOARD_KEY') ?? newLanKey()) : '';
+const KEY_COOKIE = 'cf_key';
+function newLanKey(): string {
+  const k = randomBytes(18).toString('base64url');
+  setEnvValue('DASHBOARD_KEY', k);
+  return k;
+}
+const isLoopback = (a?: string) => !!a && (a === '::1' || a.startsWith('127.') || a.startsWith('::ffff:127.'));
+const sameKey = (k?: string | null) => {
+  if (!k || !LAN_KEY) return false;
+  const a = Buffer.from(k);
+  const b = Buffer.from(LAN_KEY);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+const cookieKey = (req: http.IncomingMessage) =>
+  /(?:^|;\s*)cf_key=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
 const RUNS = path.join(ROOT, 'runs');
 const DEV = process.argv.includes('--dev');
 const TSX_CLI = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
@@ -573,6 +596,22 @@ function watch(key: string) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const p = decodeURIComponent(url.pathname);
+  if (!isLoopback(req.socket.remoteAddress)) {
+    // Only reachable at all when DASHBOARD_LAN=1. Key link → cookie → clean URL; no cookie → 401.
+    const q = url.searchParams.get('key');
+    if (sameKey(q)) {
+      url.searchParams.delete('key');
+      res.writeHead(302, {
+        'Set-Cookie': `${KEY_COOKIE}=${LAN_KEY}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict`,
+        Location: url.pathname + url.search,
+      });
+      return void res.end();
+    }
+    if (!sameKey(cookieKey(req))) {
+      res.writeHead(401, {'Content-Type': 'text/plain; charset=utf-8'});
+      return void res.end('Content Factory: open the link with ?key=… that the dashboard printed on the PC.');
+    }
+  }
   try {
     if (p === '/' || p === '/index.html') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
@@ -656,4 +695,13 @@ if (DEV) {
     (globalThis as {rb?: NodeJS.Timeout}).rb = setTimeout(build, 150);
   });
 }
-server.listen(PORT, '127.0.0.1', () => console.log(`Content Factory → http://localhost:${PORT}`));
+server.listen(PORT, LAN ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`Content Factory → http://localhost:${PORT}`);
+  if (!LAN) return;
+  const ips = Object.values(os.networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal)
+    .map((i) => i!.address);
+  for (const ip of ips) console.log(`  phone (same Wi-Fi) → http://${ip}:${PORT}/?key=${LAN_KEY}`);
+  console.log('  keep this link private — anyone with it can start runs and publish.');
+});

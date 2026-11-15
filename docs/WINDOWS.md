@@ -145,9 +145,11 @@ py\.venv-parler\Scripts\python -c "import torch; print('cuda', torch.cuda.is_ava
 
 **8b. Install Parler-TTS:**
 ```powershell
-py\.venv-parler\Scripts\python -m pip install --default-timeout=180 --retries 10 --no-build-isolation "git+https://github.com/huggingface/parler-tts.git" soundfile
+py\.venv-parler\Scripts\python -m pip install --default-timeout=180 --retries 10 --no-build-isolation "git+https://github.com/huggingface/parler-tts.git" soundfile "sentencepiece==0.2.0"
 py\.venv-parler\Scripts\python -c "import parler_tts, torch; print('parler ok', torch.__version__, 'cuda', torch.cuda.is_available())"
 ```
+`sentencepiece==0.2.0` is required: 0.2.1+ needs protobuf ≥ 5, but Parler's `descript-audiotools` pins protobuf < 5 →
+the voice stage dies with `cannot import name 'runtime_version' from 'google.protobuf'`.
 If it reinstalled a CPU torch (`cuda False` now), repeat the torch line of 8a.
 
 **8c. Hugging Face login** (the model is gated; account `yash0703` has already accepted its terms):
@@ -198,6 +200,12 @@ npm run dashboard
 - Click any robot to see its work; *retry this stage* / *run from here* fix a failed stage.
 
 There is no automatic schedule (runs are started by hand). Keep only ONE machine doing runs for the channel.
+
+**On your phone (same Wi-Fi):** add `DASHBOARD_LAN=1` to `.env` and restart the dashboard. It prints
+`phone (same Wi-Fi) → http://192.168.x.x:4000/?key=…` — open that link on the phone once (a cookie remembers it;
+bookmark `http://192.168.x.x:4000`). Windows Firewall asks the first time: allow **Private networks** only. Keep the
+link private — anyone with it can start runs and publish. New key: delete the `DASHBOARD_KEY=` line from `.env` and
+restart (the phone needs the new link).
 
 ---
 

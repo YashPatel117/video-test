@@ -24,7 +24,7 @@ export function pythonExe(): string {
 export function parlerPython(): string {
   const p = process.platform === 'win32' ? path.join(ROOT, 'py', '.venv-parler', 'Scripts', 'python.exe') : path.join(ROOT, 'py', '.venv-parler', 'bin', 'python');
   if (!fs.existsSync(p))
-    throw new Error('Indic Parler-TTS is not installed: create py/.venv-parler (python3.12 -m venv py/.venv-parler, then pip install git+https://github.com/huggingface/parler-tts.git soundfile)');
+    throw new Error('Indic Parler-TTS is not installed: create py/.venv-parler (python3.12 -m venv py/.venv-parler, then pip install git+https://github.com/huggingface/parler-tts.git soundfile sentencepiece==0.2.0)');
   return p;
 }
 
