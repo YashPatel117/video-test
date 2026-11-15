@@ -1,166 +1,250 @@
-# Moving to the Windows PC — handoff
+# Windows PC setup — complete step-by-step
 
-Written 2026-11-14, when production moves from the MacBook Air M1 (8 GB) to the Windows PC
-(i7, 16 GB RAM, GTX 1050 4 GB). Everything below is what the Windows machine needs to know.
-**Claude Code on Windows: read this file and `CLAUDE.md` first.**
+For: setting up this project on the Windows PC (i7, 16 GB RAM, GTX 1050 4 GB). Every step is a command or a click.
+**Claude Code on Windows: read this file and `CLAUDE.md` first, then walk the user through it in order.**
 
----
+The only file that is NOT in git is **`.env`** (secrets). The user copies it from the Mac by hand (USB / password manager —
+never git, chat or email). Everything else comes from GitHub or is downloaded below.
 
-## 1. Where the project stands
-
-All 8 roadmap phases are built and were tested on the Mac:
-
-| Phase | What | Status |
-|---|---|---|
-| 1–3 | Render engine (Remotion + Three.js), Kokoro voice, Whisper captions, NASA/Commons footage | done |
-| 4 | Topic picking (feeds + Claude) and script/scene plan (`claude -p` + scene-planner skill) | done |
-| 5 | YouTube upload (private → `npm run publish` → public) | **done, verified live** on channel "Yash Patel" |
-| 5 | Instagram Reels | code written, **skipped** (no Business/Creator account yet) |
-| 6 | QA stage, -14 LUFS audio mastering, scheduler, notifications, cleanup | done (scheduler + notifications tested on **macOS only**) |
-| 7 | Dashboard "The Content Factory" (`npm run dashboard` → http://localhost:4000) | done |
-| 8 | Learning loop (`stage:learn`, `data/analytics.json`, weekly `data/insights.md`) | done |
-
-The only real run so far is **2026-11-13** ("Earth May Have Made Its Own Oceans"): long video + 3 Shorts, all public.
-Its videos stay on the Mac (`runs/` is not in git). Its history, analytics and insights **are** in git (`data/`).
-
-Code lives on branch **`phases-4-6`** of the private repo `YashPatel117/video-test` (`main` only has Phases 1–3).
+Use **PowerShell** (not cmd). Lines starting with `#` are comments.
 
 ---
 
-## 2. Before switching: stop the Mac
+## 0. What you end up with
+- `C:\Projects\video-test` — the code (branch `phases-4-6`).
+- Node packages, two Python environments (`py\.venv` main, `py\.venv-parler` for the Indic Parler Hindi voice).
+- Models downloaded once: Kokoro voice (~0.3 GB), Whisper (~0.6 GB), Indic Parler (~3.75 GB), Remotion's Chrome (~0.3 GB).
+- Logins: Claude Code, Hugging Face (`yash0703`), GitHub (to clone). YouTube login comes from `.env`.
+- The dashboard at http://localhost:4000.
 
-Only one machine may run the daily job, or videos get made and uploaded twice.
-
-On the **Mac**, in `video-test/`:
-```bash
-npm run schedule -- remove      # removes the 22:00 launchd job
-npm run schedule -- status      # → "not installed"
-```
-Then copy the Mac's **`.env`** to the PC by USB stick, AirDrop to a phone, or a password manager — **never through
-git, chat or email**. It contains the YouTube OAuth client + refresh token (they keep working on the PC; no new
-login needed).
+Disk needed: **≥ 25 GB free.**
 
 ---
 
-## 3. Set up the PC (≈ 30–45 min, mostly downloads)
+## 1. Windows settings (once)
 
-Full detail: `docs/SETUP.md` section 2. Short version in **PowerShell**:
+1. **Power:** Settings → System → Power & battery → Screen and sleep → *When plugged in, put my device to sleep after:*
+   **Never** (a run takes 40-70 min).
+2. **PowerShell scripts allowed** (npm needs it). Open PowerShell and run:
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+   Answer `Y`.
+3. **NVIDIA driver:** install the latest *Game Ready* or *Studio* driver for the GTX 1050 from
+   https://www.nvidia.com/Download/index.aspx (needed for the GPU voice; check with `nvidia-smi` in PowerShell).
+
+---
+
+## 2. Install the tools (≈ 10 min)
 
 ```powershell
 winget install --id Git.Git -e
+winget install --id GitHub.cli -e
 winget install --id OpenJS.NodeJS.LTS -e
-winget install --id Python.Python.3.12 -e      # NOT 3.13 — Kokoro needs < 3.13
+winget install --id Python.Python.3.12 -e      # 3.12 exactly — NOT 3.13 (Kokoro needs < 3.13)
 winget install --id Gyan.FFmpeg -e
-# close + reopen PowerShell, then:
-git --version; node -v; py -3.12 --version; ffmpeg -version; ffprobe -version
+```
+**Close PowerShell and open a new one** (so PATH updates), then check — every line must print a version:
+```powershell
+git --version
+git lfs version          # Git for Windows includes Git LFS (needed by a Parler dependency)
+gh --version
+node -v                  # v20 or newer
+npm -v
+py -3.12 --version
+ffmpeg -version
+ffprobe -version
+```
+Git settings (long paths, LFS):
+```powershell
+git config --global core.longpaths true
+git lfs install
 ```
 
-Get the code — use a folder **outside OneDrive** (OneDrive sync fights with `node_modules` and renders):
+---
+
+## 3. Claude Code (the topic / research / plan / comments stages use it)
+
 ```powershell
-cd C:\Projects        # or D:\
-gh auth login         # or use a GitHub token when git asks (repo is private)
+npm install -g @anthropic-ai/claude-code
+claude
+```
+In Claude Code, log in with the **same Claude account** as on the Mac (`/login` if it does not ask), then exit with `/exit`.
+Check it works headless (must print a reply, not "Not logged in"):
+```powershell
+claude -p "reply with ok"
+```
+
+---
+
+## 4. Get the code
+
+Use a folder **outside OneDrive** (OneDrive sync breaks `node_modules` and renders).
+```powershell
+gh auth login            # GitHub.com → HTTPS → login with a web browser (account YashPatel117)
+mkdir C:\Projects -Force
+cd C:\Projects
 git clone -b phases-4-6 https://github.com/YashPatel117/video-test.git
 cd video-test
+```
+
+---
+
+## 5. Put the `.env` file in place
+
+Copy the Mac's `video-test/.env` to `C:\Projects\video-test\.env` (next to `package.json`).
+Check it is there (prints True):
+```powershell
+Test-Path .env
+```
+It contains the YouTube login (`YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` — this already has the comment
+permission, no new YouTube login needed), `CHANNEL_NAME`, and optional keys (`CF_ACCOUNT_ID` / `CF_API_TOKEN`,
+`WIKIMEDIA_CONTACT`, …).
+
+---
+
+## 6. Node packages (≈ 2 min)
+
+```powershell
 npm install
+npm run typecheck        # must finish without errors
+```
+(An `npm warn ... esbuild` notice is harmless.)
+
+---
+
+## 7. Main Python environment — Kokoro voice, Whisper captions, OpenCV (≈ 10 min, ~2 GB)
+
+```powershell
 py -3.12 -m venv py\.venv
 py\.venv\Scripts\python -m pip install --upgrade pip
+py\.venv\Scripts\python -m pip install --default-timeout=180 --retries 10 -r py\requirements.txt
+```
+Check:
+```powershell
+py\.venv\Scripts\python -c "import kokoro, faster_whisper, cv2, torch; print('main venv ok', torch.__version__)"
+```
+
+---
+
+## 8. Indic Parler-TTS — the natural Hindi voice (≈ 15 min + 3.75 GB model)
+
+It needs its **own** environment (its library versions would break Kokoro / Whisper).
+
+**8a. Create it and install PyTorch with CUDA first** (PyPI's Windows torch is CPU-only; the GTX 1050 is much faster):
+```powershell
+py -3.12 -m venv py\.venv-parler
+py\.venv-parler\Scripts\python -m pip install --upgrade pip setuptools wheel
+py\.venv-parler\Scripts\python -m pip install --default-timeout=180 torch torchaudio --index-url https://download.pytorch.org/whl/cu126
+py\.venv-parler\Scripts\python -c "import torch; print('cuda', torch.cuda.is_available()); print(torch.zeros(2).cuda() + 1)"
+```
+- Must print `cuda True` and `tensor([1., 1.], device='cuda:0')`.
+- If it says `no kernel image is available` (the GTX 1050 is an older "Pascal" GPU), reinstall with the CUDA 11.8 build:
+  `py\.venv-parler\Scripts\python -m pip install --force-reinstall torch torchaudio --index-url https://download.pytorch.org/whl/cu118`
+- If CUDA still fails, it works on CPU too (slower) — continue.
+
+**8b. Install Parler-TTS:**
+```powershell
+py\.venv-parler\Scripts\python -m pip install --default-timeout=180 --retries 10 --no-build-isolation "git+https://github.com/huggingface/parler-tts.git" soundfile
+py\.venv-parler\Scripts\python -c "import parler_tts, torch; print('parler ok', torch.__version__, 'cuda', torch.cuda.is_available())"
+```
+If it reinstalled a CPU torch (`cuda False` now), repeat the torch line of 8a.
+
+**8c. Hugging Face login** (the model is gated; account `yash0703` has already accepted its terms):
+1. Create a token: https://huggingface.co/settings/tokens → *Create new token* → type **Read** → copy it.
+2. Log in (paste the token when asked; answer `n` to "add as git credential"):
+   ```powershell
+   py\.venv\Scripts\hf auth login
+   ```
+   (Older versions: `py\.venv\Scripts\huggingface-cli login`.)
+3. Download the model (3.75 GB, resumes if interrupted — just run it again):
+   ```powershell
+   py\.venv\Scripts\python -c "from huggingface_hub import snapshot_download; print(snapshot_download('ai4bharat/indic-parler-tts'))"
+   ```
+   A `403 GatedRepoError` means the terms are not accepted for the logged-in account: open
+   https://huggingface.co/ai4bharat/indic-parler-tts while logged in and click *Agree and access repository*.
+
+---
+
+## 9. Verify everything (in this order)
+
+```powershell
+npm run check:youtube          # → "channel: Nuvantar (UClVq3zUUyVLAFdk_NTSLjgg)"  (proves .env + YouTube login)
+npm run render:sample          # offline sample video; first run downloads Kokoro, Whisper and Remotion's Chrome (~10 min)
+npm run dashboard              # open http://localhost:4000 — leave this PowerShell window open
+```
+Output of the sample: `samples\out\long.mp4` and `samples\out\short-short1..3.mp4`.
+
+Then a real test run **without uploading** (from the dashboard: **+ new run** → e.g. 🏛 history · हिन्दी · Indic Parler ·
+auto topic · ✅ *skip upload*), or in a second PowerShell window:
+```powershell
+npm run daily -- --type history --lang hi --voice parler --skip-upload
+```
+Watch it in the dashboard. A run takes ~40-70 min. When it works, use the dashboard normally (uploads on).
+
+---
+
+## 10. Daily use (all from the dashboard, http://localhost:4000)
+
+Start the dashboard each time you want to work: open PowerShell →
+```powershell
+cd C:\Projects\video-test
+npm run dashboard
+```
+- **+ new run** → content type (space / history / news), language (English / हिन्दी), Hindi voice (Kokoro / Indic
+  Parler), topic auto or manual, *skip upload*, *publish automatically when QA passes*.
+- **Review** tab → **⬆ upload to YouTube (private)** / **✓ approve & publish**.
+- **💬 reply to comments** → replies to all unanswered comments (History tab shows what was posted / skipped).
+- Click any robot to see its work; *retry this stage* / *run from here* fix a failed stage.
+
+There is no automatic schedule (runs are started by hand). Keep only ONE machine doing runs for the channel.
+
+---
+
+## 11. Getting updates later
+
+```powershell
+cd C:\Projects\video-test
+git pull
+npm install
 py\.venv\Scripts\python -m pip install -r py\requirements.txt
 ```
-Put the copied **`.env`** into `video-test\` (next to `package.json`).
-
-**Claude Code** (used by the topic, plan and insights stages):
-```powershell
-# install Claude Code (https://claude.com/claude-code), then:
-claude                # log in once with the same Claude account, then exit
-claude -p "reply ok"  # must print a reply without asking to log in
-```
-If PowerShell refuses scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-
-**Power settings:** Settings → System → Power → *Sleep: Never* while plugged in (or at least not around 22:00).
-The run takes ~30–45 min.
-
-**Disk:** keep **≥ 20 GB free** (models ~0.6 GB, venv ~2 GB, each run ~0.5 GB before cleanup).
+(Stop the dashboard with Ctrl+C first and start it again afterwards.)
 
 ---
 
-## 4. Verify, in this order
+## 12. Windows-specific parts that have NOT been tested yet
 
-```powershell
-npm run typecheck
-npm run check:youtube                    # → "channel: Yash Patel (UClVq3zU...)" — proves .env moved correctly
-npm run render:sample                    # offline sample; first run downloads Kokoro + Whisper + Chrome (~10 min)
-npm run daily -- --skip-upload           # full real run without uploading (~30–45 min)
-npm run dashboard                        # open http://localhost:4000 and look at the run
-```
-If all of that works:
-```powershell
-npm run schedule -- install --time 22:00
-npm run schedule -- status
-```
-Daily routine afterwards: notification at ~22:45 → review in the dashboard *Review* tab or YouTube Studio
-(videos are **private**) → `npm run publish -- --run main/<run-id>` (or "approve & publish" in the dashboard).
+Everything was built and tested on the Mac. These Windows branches have never run — if something fails, look here first:
 
----
-
-## 5. Windows-specific code paths — written but NOT yet tested
-
-Everything was developed and tested on macOS. These parts have Windows branches that have never run. If something
-breaks, look here first:
-
-| Feature | File | Windows behaviour | If it fails |
+| Feature | File | What it does on Windows | If it fails |
 |---|---|---|---|
-| Calling Claude | `pipeline/lib/claude.ts` | runs `claude.cmd` through a shell, args quoted by `winQuote`; prompt goes via stdin | set `CLAUDE_BIN` in `.env` to the full path of `claude.cmd`; check quoting of `--tools ""` |
-| Scheduler | `pipeline/tools/schedule.ts` | PowerShell `Register-ScheduledTask` (daily, `-StartWhenAvailable`, 4 h limit) running `runs\.scheduler\run-daily.cmd` (sets PATH, cd, logs to `runs\scheduler.log`) | check Task Scheduler → "AutoVideoChannel Daily" → History; run the .cmd by hand |
-| Notifications | `pipeline/lib/notify.ts` | Windows PowerShell toast (WinRT) | optional — or set `NOTIFY_URL` (ntfy.sh / Discord) which works everywhere |
-| Stop button / Ctrl-C | `pipeline/lib/proc.ts` | `taskkill /PID … /T /F` | check Task Manager for leftover `node` / `chrome-headless-shell` |
-| Python | `pipeline/lib/python.ts` | `py\.venv\Scripts\python.exe` (or `$env:PYTHON`) | recreate the venv with Python 3.12 |
-| Render GL | `pipeline/render.ts` | `chromiumOptions.gl = 'angle'` (D3D11 on Windows) | black 3D scenes → `RENDER_GL=swangle` in `.env` |
+| Calling Claude | `pipeline/lib/claude.ts` | runs `claude.cmd` through a shell, args quoted by `winQuote`, prompt on stdin | set `CLAUDE_BIN` in `.env` to the full path of `claude.cmd` (`where.exe claude`) |
+| Stop button | `pipeline/lib/proc.ts` | `taskkill /PID … /T /F` | check Task Manager for leftover `node` / `chrome-headless-shell` |
+| Python paths | `pipeline/lib/python.ts` | `py\.venv\Scripts\python.exe`, `py\.venv-parler\Scripts\python.exe` | recreate the venv (steps 7 / 8) |
+| Notifications | `pipeline/lib/notify.ts` | PowerShell toast | optional; or set `NOTIFY_URL` (ntfy.sh / Discord) |
+| 3D scenes | `pipeline/render.ts` | Chrome `gl = angle` (Direct3D) | black 3D scenes → `RENDER_GL=swangle` in `.env` |
+| Dashboard file watching | `dashboard/server.ts` | `fs.watch` recursive | the dashboard also refreshes every 3 s anyway |
 
-macOS-only lessons that may matter on Windows too:
-- The scheduled job runs with a minimal environment. On macOS `claude` needed `USER`/`LOGNAME` to find its login.
-  On Windows the task runs as your user, so it should be fine. If `scheduler.log` shows "Not logged in", that's the cause.
-- Remotion's `bundle()` leaves ~230 MB in the temp folder; render/preview now delete it. If `%TEMP%` fills with
-  `remotion-webpack-bundle-*` folders, a render crashed — they are safe to delete.
+Speed tip once things work: add `RENDER_CONCURRENCY=6` (or `75%`) to `.env` for faster renders (lower it if the PC lags).
 
 ---
 
-## 6. What the PC's hardware means
+## 13. Troubleshooting
 
-- **16 GB RAM:** renders without swapping (the 8 GB Mac hit ~5 GB swap). Optionally try `RENDER_CONCURRENCY=6`
-  (or `75%`) in `.env` for speed. Lower it if the PC becomes unresponsive.
-- **GTX 1050 (4 GB):** fine for the Three.js scenes (via ANGLE). **Too small for FLUX** AI images (needs ~12 GB VRAM).
-  Keep stock footage (default; `COMFYUI_URL` stays unset).
-- **Whisper on the GPU** (optional, later): `faster-whisper` can use CUDA (the 1050 is supported) via `device="cuda"` in
-  `py/transcribe.py` + the CUDA/cuDNN runtime. Captions already take < 1 min on CPU, so it isn't needed.
+| Symptom | Fix |
+|---|---|
+| `winget` not found | Install "App Installer" from the Microsoft Store, reopen PowerShell. |
+| `running scripts is disabled` | Step 1.2 (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`). |
+| `py -3.12` not found | Reinstall Python 3.12 (step 2) and reopen PowerShell. |
+| `pip` "Read timed out" / "No matching distribution" | Slow network — run the same command again (all pip lines have retries). |
+| `git clone … audiotools` fails during step 8b | `git lfs install` (step 2), then rerun 8b. |
+| `claude` says "Not logged in" | Run `claude`, `/login`, then `claude -p "reply with ok"` again. |
+| `check:youtube` → `invalid_grant` | The refresh token in `.env` expired/revoked: dashboard → **🔑 reconnect YouTube** (or `npm run auth:youtube`). |
+| `GatedRepoError 403` | Step 8c.3. |
+| Hindi run is very slow on the voice stage | Parler on CPU — check step 8a shows `cuda True`, or choose Kokoro for that run. |
+| Render very slow / PC freezes | Lower `RENDER_CONCURRENCY` (e.g. `2`) in `.env`. |
+| Wikimedia `HTTP 429` in the assets stage | Set `WIKIMEDIA_CONTACT=` (your email or website) in `.env`; the stage retries and continues anyway. |
+| Port 4000 in use | `$env:DASHBOARD_PORT=4100; npm run dashboard` → http://localhost:4100 |
 
-Expected timing (Mac M1 reference): plan ~6 min, assets ~6, voice ~2, captions ~1, music ~1.5, render ~22, qa ~0.3,
-upload ~1, learn ~0.5. The i7's render time depends on its generation.
-
----
-
-## 7. Accounts, keys and cost
-
-| What | Where | Notes |
-|---|---|---|
-| YouTube upload + analytics | `.env`: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` | Google Cloud project has YouTube Data API v3 + YouTube Analytics API enabled; this project is **not** private-locked (publishing works) |
-| Claude | Claude Code login on the PC | topic pick + insights: Sonnet; plan: Claude Code's default model (Opus) ≈ $3.4/plan at API list price, or `PLANNER_MODEL=sonnet` to save usage |
-| Instagram | `IG_USER_ID`, `IG_ACCESS_TOKEN` (empty) | needs a Business/Creator account → `docs/UPLOADS.md` |
-| Optional | `YT_API_KEY` (YouTube trending as topic source), `NOTIFY_URL` (phone alerts), `KEEP_RUNS_DAYS` (14) | |
-
-Never commit `.env`. Credentials are shown in the dashboard as ✓/✗ only.
-
----
-
-## 8. Quick reference
-
-```powershell
-npm run dashboard                                   # http://localhost:4000 (agents, live render, review, history)
-npm run daily -- --type space|history|news --lang en|hi [--topic "scenario"] [--skip-upload]   # new run
-npm run daily -- --run main/<run-id> [--from <stage> | --only <stage>] [--fresh]              # resume / retry
-npm run publish -- --run main/<run-id>              # make that run's videos public (+ Instagram when set up)
-npm run stage:<topic|research|plan|assets|voice|captions|music|render|qa|upload|learn> -- --run main/<run-id>
-npm run insights                                    # rewrite data/insights.md now
-npm run schedule -- install --time 22:00 | status | remove
-npm run check:youtube
-```
-Stages, file formats and design decisions: `CLAUDE.md`. Setup: `docs/SETUP.md`. Uploads: `docs/UPLOADS.md`.
+More background: `CLAUDE.md` (architecture + status), `docs/SETUP.md`, `docs/UPLOADS.md`.

@@ -2,11 +2,18 @@
   "default": "main",
   "channels": {
     "main": {
-      "name": "Orbit Notes",
+      "name": "Nuvantar",
       "youtube": "YT",
-      "contentTypes": ["space", "history", "news"],
-      "languages": ["en", "hi"],
-      "notes": "Current YouTube channel. A second channel can be added here later with its own credentials prefix (e.g. \"YT2\" → YT2_CLIENT_ID / YT2_CLIENT_SECRET / YT2_REFRESH_TOKEN)."
+      "contentTypes": [
+        "space",
+        "history",
+        "news"
+      ],
+      "languages": [
+        "en",
+        "hi"
+      ],
+      "notes": "Current YouTube channel. A second channel can be added here later with its own credentials prefix (e.g. \"YT2\" \u2192 YT2_CLIENT_ID / YT2_CLIENT_SECRET / YT2_REFRESH_TOKEN)."
     }
   }
 }

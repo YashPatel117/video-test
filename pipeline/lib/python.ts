@@ -20,14 +20,22 @@ export function pythonExe(): string {
  * Runs py/<script> with a JSON job file and returns its JSON result.
  * stderr lines are streamed to `onLine` (progress / errors).
  */
-export async function runPythonJob<T>(script: string, job: unknown, onLine: (line: string) => void): Promise<T> {
+/** Separate venv for AI4Bharat Indic Parler-TTS (its pinned transformers would break the main venv). */
+export function parlerPython(): string {
+  const p = process.platform === 'win32' ? path.join(ROOT, 'py', '.venv-parler', 'Scripts', 'python.exe') : path.join(ROOT, 'py', '.venv-parler', 'bin', 'python');
+  if (!fs.existsSync(p))
+    throw new Error('Indic Parler-TTS is not installed: create py/.venv-parler (python3.12 -m venv py/.venv-parler, then pip install git+https://github.com/huggingface/parler-tts.git soundfile)');
+  return p;
+}
+
+export async function runPythonJob<T>(script: string, job: unknown, onLine: (line: string) => void, python = pythonExe()): Promise<T> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avc-'));
   const jobFile = path.join(dir, 'job.json');
   const resultFile = path.join(dir, 'result.json');
   fs.writeFileSync(jobFile, JSON.stringify(job, null, 2));
   try {
     const code = await new Promise<number>((resolve, reject) => {
-      const child = spawn(pythonExe(), ['-X', 'utf8', path.join(ROOT, 'py', script), jobFile, resultFile], {
+      const child = spawn(python, ['-X', 'utf8', path.join(ROOT, 'py', script), jobFile, resultFile], {
         cwd: ROOT,
         env: {PYTHONWARNINGS: 'ignore', ...process.env, PYTHONIOENCODING: 'utf-8', HF_HUB_DISABLE_SYMLINKS_WARNING: '1'},
         stdio: ['ignore', 'pipe', 'pipe'],

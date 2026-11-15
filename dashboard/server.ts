@@ -21,13 +21,13 @@ import http from 'node:http';
 import path from 'node:path';
 import {FPS, layoutSegments, longSegments, shortSegments} from '../remotion/src/lib/timeline';
 import {ROOT, loadPlan, todayLocal} from '../pipeline/lib/cli';
-import {env} from '../pipeline/lib/env';
+import {env, reloadEnv} from '../pipeline/lib/env';
 import {readHistory} from '../pipeline/lib/history';
 import {assetsManifestPath, loadForRender, readJson, voiceManifestPath, type AssetsManifest, type MusicManifest, type VoiceManifest} from '../pipeline/lib/run';
 import {killTree} from '../pipeline/lib/proc';
 import {CONTENT_TYPES, LANGS, channel, channels, createRun, listRuns, readRunMeta, runDirOf, runKey, type ContentType, type Lang} from '../pipeline/lib/runs';
 import {STAGES, readStatus, renderProgressPath, type RenderProgress, type RunStatus, type StageName} from '../pipeline/lib/status';
-import {accessToken, canComment, youtubeConfigured} from '../pipeline/lib/youtube';
+import {accessToken, canComment, resetYoutubeToken, youtubeConfigured} from '../pipeline/lib/youtube';
 import {countWords} from '../pipeline/schema';
 
 const PORT = Number(process.env.DASHBOARD_PORT ?? 4000);
@@ -320,11 +320,13 @@ let commentPermAt = 0;
 async function refreshCommentPerm() {
   if (Date.now() - commentPermAt < 5 * 60_000 || !youtubeConfigured()) return;
   commentPermAt = Date.now();
+  const before = commentPerm;
   try {
     commentPerm = await canComment();
   } catch {
     commentPerm = null;
   }
+  if (commentPerm !== before) sysCache.at = 0; // show the new state on the next poll
 }
 
 function commentsSummary() {
@@ -404,6 +406,7 @@ type ActionBody = {
   fresh?: boolean;
   skipUpload?: boolean;
   autoPublish?: boolean;
+  voiceEngine?: string;
   channel?: string;
   type?: string;
   lang?: string;
@@ -426,8 +429,15 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
       jobs.set(jobKey, {action: body.action, pid: child.pid, startedAt: new Date().toISOString()});
       child.on('exit', () => {
         jobs.delete(jobKey);
-        sysCache.at = 0;
+        if (jobKey === '__reconnect') {
+          // The sign-in helper wrote a new refresh token into .env: pick it up without restarting.
+          reloadEnv();
+          resetYoutubeToken();
+          commentPerm = null;
+        }
         commentPermAt = 0;
+        void refreshCommentPerm().then(() => (sysCache.at = 0));
+        sysCache.at = 0;
       });
     }
     return {
@@ -442,7 +452,7 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
     if (!CONTENT_TYPES.includes(type) || !LANGS.includes(lang)) return {ok: false, message: 'bad content type / language'};
     let meta;
     try {
-      meta = createRun({channel: body.channel, contentType: type, lang, topicInput: body.topic, date: todayLocal()});
+      meta = createRun({channel: body.channel, contentType: type, lang, topicInput: body.topic, date: todayLocal(), voiceEngine: body.voiceEngine === 'parler' ? 'parler' : undefined});
     } catch (e) {
       return {ok: false, message: (e as Error).message};
     }

@@ -31,12 +31,14 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
   const [topic, setTopic] = useState('');
   const [skipUpload, setSkipUpload] = useState(false);
   const [autoPublish, setAutoPublish] = useState(readLocal('nr.autoPublish') === '1');
+  const [voiceEngine, setVoiceEngine] = useState(readLocal('nr.voiceEngine') ?? 'kokoro');
   const [msg, setMsg] = useState<string>();
   const submit = async () => {
     writeLocal('nr.type', type);
     writeLocal('nr.lang', lang);
     writeLocal('nr.autoPublish', autoPublish ? '1' : '0');
-    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload, autoPublish: !skipUpload && autoPublish});
+    writeLocal('nr.voiceEngine', voiceEngine);
+    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload, autoPublish: !skipUpload && autoPublish, voiceEngine: lang === 'hi' ? voiceEngine : undefined});
     if (r.ok && r.run) onStarted(r.run);
     else setMsg(r.message);
   };
@@ -69,6 +71,19 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
             ))}
           </div>
         </label>
+        {lang === 'hi' && (
+          <label className="field">
+            <span>Hindi voice</span>
+            <div className="seg">
+              <button className={voiceEngine === 'kokoro' ? 'on' : ''} onClick={() => setVoiceEngine('kokoro')}>
+                Kokoro — fast
+              </button>
+              <button className={voiceEngine === 'parler' ? 'on' : ''} onClick={() => setVoiceEngine('parler')}>
+                Indic Parler — more natural, slower
+              </button>
+            </div>
+          </label>
+        )}
         <label className="field">
           <span>Topic</span>
           <div className="seg">

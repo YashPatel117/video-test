@@ -4,7 +4,7 @@
  * `npm run stage:<name>`), so a failed run can be resumed with --from.
  *
  * New run (folder runs/<channel>/<date>-<type>-<lang>, see lib/runs.ts):
- *   npm run daily -- [--type space|history|news] [--lang en|hi] [--topic "manual topic / scenario"]
+ *   npm run daily -- [--type space|history|news] [--lang en|hi] [--topic "manual topic / scenario"] [--voice parler]
  *                    [--channel main] [--skip-upload]
  *   Without --topic the Scout picks a trending topic for the content type (auto); with it, the run is "manual".
  * Resume / retry an existing run:
@@ -96,7 +96,14 @@ function openRun(args: Record<string, string | true>): {runDir: string; meta: Ru
   if (!CONTENT_TYPES.includes(type)) throw new Error(`--type must be one of ${CONTENT_TYPES.join(', ')}`);
   if (!LANGS.includes(lang)) throw new Error(`--lang must be one of ${LANGS.join(', ')}`);
   checkLock();
-  const meta = createRun({channel: typeof args.channel === 'string' ? args.channel : undefined, contentType: type, lang, topicInput: typeof args.topic === 'string' ? args.topic : undefined, date: todayLocal()});
+  const meta = createRun({
+    channel: typeof args.channel === 'string' ? args.channel : undefined,
+    contentType: type,
+    lang,
+    topicInput: typeof args.topic === 'string' ? args.topic : undefined,
+    date: todayLocal(),
+    voiceEngine: args.voice === 'parler' ? 'parler' : undefined,
+  });
   return {runDir: runDirOf(meta.channel, meta.id), meta: readRunMeta(runDirOf(meta.channel, meta.id)), created: true};
 }
 

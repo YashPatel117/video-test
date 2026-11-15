@@ -1,5 +1,6 @@
 /**
- * Stage 3 — voice. Kokoro TTS → <runDir>/audio/<key>.wav + audio/voice.json.
+ * Stage — voice. Kokoro TTS (or, for Hindi runs with voiceEngine "parler", AI4Bharat Indic Parler-TTS in its own venv)
+ * → <runDir>/audio/<key>.wav + audio/voice.json.
  * Unchanged lines (same text, voice and speed) are reused unless --force.
  *
  * Per-scene `pace` (slow / normal / fast) scales the speed; sentence pauses are added in py/tts_kokoro.py.
@@ -9,7 +10,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {runPythonJob} from './lib/python';
+import {parlerPython, runPythonJob} from './lib/python';
+import {readRunMeta} from './lib/runs';
 import {PACE_SPEED} from './schema';
 import {fileSafe, narrationItems, readJson, stageContext, voiceHash, voiceManifestPath, type VoiceManifest} from './lib/run';
 
@@ -22,14 +24,17 @@ async function main() {
   fs.mkdirSync(audioDir, {recursive: true});
 
   const prev = args.force ? undefined : readJson<VoiceManifest>(voiceManifestPath(runDir));
-  const manifest: VoiceManifest = {engine: 'kokoro', voiceId, speed, items: {}};
+  // Engine: run.json voiceEngine, else HINDI_TTS in .env for Hindi runs; Parler is used for Hindi only.
+  const engine: 'kokoro' | 'parler' =
+    plan.language === 'hi' && (readRunMeta(runDir).voiceEngine ?? process.env.HINDI_TTS ?? 'kokoro') === 'parler' ? 'parler' : 'kokoro';
+  const manifest: VoiceManifest = {engine, voiceId, speed, items: {}};
   const todo: {key: string; text: string; out: string; hash: string; speed: number}[] = [];
 
   // Kokoro's Hindi voices read slowly and flatly: speak Hindi ~12 % faster, slow scenes only slightly slower,
   // and shorter pauses. TUNING is stored in voice.json; a change re-synthesizes the lines.
   const hi = plan.language === 'hi';
   const langSpeed = hi ? 1.12 : 1;
-  const TUNING = hi ? 'hi-v2' : 'v1';
+  const TUNING = engine === 'parler' ? 'parler-v1' : hi ? 'hi-v2' : 'v1';
   const reuse = prev && (prev.tuning ?? 'v1') === TUNING ? prev : undefined;
   manifest.tuning = TUNING;
   for (const {key, text, pace} of narrationItems(plan)) {
@@ -43,9 +48,22 @@ async function main() {
       todo.push({key, text, out: path.join(runDir, file), hash, speed: Math.round(speed * langSpeed * paceMult * 100) / 100});
     }
   }
-  log.info(`voice: ${todo.length} to synthesize, ${Object.keys(manifest.items).length} reused (voice=${voiceId}, speed=${speed})`);
+  const speaker = voiceId.startsWith('hf') ? 'Divya' : 'Rohit';
+  log.info(`voice: ${todo.length} to synthesize, ${Object.keys(manifest.items).length} reused (${engine === 'parler' ? `Indic Parler-TTS, speaker ${speaker}` : `Kokoro ${voiceId}, speed ${speed}`})`);
 
-  if (todo.length) {
+  if (todo.length && engine === 'parler') {
+    const paceOf = new Map(narrationItems(plan).map((n) => [n.key, n.pace]));
+    const res = await runPythonJob<TtsResult>(
+      'tts_parler.py',
+      {speaker, pauseScale: 0.75, items: todo.map(({key, text, out}) => ({key, text, out, style: paceOf.get(key) ?? 'normal'}))},
+      (line) => log.info(`  tts | ${line}`),
+      parlerPython(),
+    );
+    for (const r of res.items) {
+      const job = todo.find((t) => t.key === r.key)!;
+      manifest.items[r.key] = {file: path.relative(runDir, r.out).split(path.sep).join('/'), durationSec: r.durationSec, hash: job.hash};
+    }
+  } else if (todo.length) {
     const res = await runPythonJob<TtsResult>(
       'tts_kokoro.py',
       // Kokoro lang codes: a = American English, b = British English, h = Hindi.

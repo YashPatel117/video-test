@@ -36,7 +36,7 @@ export const voiceHash = (text: string, voiceId: string, speed: number, pace: Pa
     .slice(0, 12);
 
 export type VoiceManifest = {
-  engine: 'kokoro';
+  engine: 'kokoro' | 'parler';
   /** Delivery tuning version (e.g. "hi-v2"); a different value re-synthesizes. */
   tuning?: string;
   voiceId: string;

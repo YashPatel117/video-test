@@ -27,6 +27,8 @@ export type RunMeta = {
   topicMode: 'auto' | 'manual';
   /** Manual mode: the scenario / topic the user typed. */
   topicInput?: string;
+  /** Narration engine: kokoro (fast, default) or parler (AI4Bharat Indic Parler-TTS — more natural Hindi, slower). */
+  voiceEngine?: 'kokoro' | 'parler';
   createdAt: string;
 };
 
@@ -77,7 +79,7 @@ export function writeRunMeta(meta: RunMeta) {
 }
 
 /** Creates a new run folder (unique id: date-type-lang, then -2, -3 … if taken). */
-export function createRun(opts: {channel?: string; contentType: ContentType; lang: Lang; topicInput?: string; date: string}): RunMeta {
+export function createRun(opts: {channel?: string; contentType: ContentType; lang: Lang; topicInput?: string; date: string; voiceEngine?: 'kokoro' | 'parler'}): RunMeta {
   const ch = channel(opts.channel);
   if (!ch.contentTypes.includes(opts.contentType)) throw new Error(`Channel "${ch.id}" does not do "${opts.contentType}" (data/channels.json)`);
   if (!ch.languages.includes(opts.lang)) throw new Error(`Channel "${ch.id}" does not do language "${opts.lang}"`);
@@ -92,6 +94,7 @@ export function createRun(opts: {channel?: string; contentType: ContentType; lan
     lang: opts.lang,
     topicMode: opts.topicInput ? 'manual' : 'auto',
     topicInput: opts.topicInput?.trim() || undefined,
+    voiceEngine: opts.voiceEngine === 'parler' ? 'parler' : undefined,
     createdAt: new Date().toISOString(),
   };
   writeRunMeta(meta);

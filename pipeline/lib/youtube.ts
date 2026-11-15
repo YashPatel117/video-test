@@ -43,6 +43,8 @@ export const ytEnv = (name: 'CLIENT_ID' | 'CLIENT_SECRET' | 'REFRESH_TOKEN') => 
 export const youtubeConfigured = () => Boolean(ytEnv('CLIENT_ID') && ytEnv('CLIENT_SECRET') && ytEnv('REFRESH_TOKEN'));
 
 let cached: {token: string; exp: number} | undefined;
+/** Forget the cached access token (after the refresh token changed). */
+export const resetYoutubeToken = () => void (cached = undefined);
 
 export async function accessToken(): Promise<string> {
   if (cached && cached.exp > Date.now() + 60_000) return cached.token;
