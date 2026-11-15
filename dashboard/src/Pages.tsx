@@ -2,11 +2,44 @@ import React from 'react';
 import {LANG_LABEL, TYPE_LABEL, media, usePoll, type RunState, type RunSummary, type Stats} from './api';
 import {Markdown} from './Panel';
 
-/** Review queue: watch everything, then approve (publish) in one click. */
+/**
+ * The two YouTube buttons: upload (private) and approve & publish (public). One job at a time per run;
+ * while it runs the button shows its state (the server tracks it).
+ */
+export const YouTubeButtons: React.FC<{s: RunState; onAction: (b: Record<string, unknown>) => void}> = ({s, onAction}) => {
+  const yt = s.upload?.youtube ?? {};
+  const expected = 1 + (s.plan?.shorts.length ?? 0);
+  const uploaded = Object.keys(yt).length;
+  const allUploaded = uploaded >= expected;
+  const allPublic = uploaded > 0 && Object.values(yt).every((v) => v.privacy === 'public');
+  const rendered = s.outputs.some((o) => o.name.endsWith('.mp4'));
+  const busy = Boolean(s.job) || s.live;
+  const working = s.job?.action === 'publish' ? '⏳ publishing…' : s.job ? '⏳ uploading…' : undefined;
+  return (
+    <div className="actions" style={{marginTop: 0}}>
+      <button
+        disabled={busy || !rendered || allUploaded}
+        onClick={() => onAction({action: 'upload'})}
+        title="upload the long video, thumbnail and Shorts to YouTube as PRIVATE"
+      >
+        {s.job?.action === 'upload' ? working : allUploaded ? `⬆ uploaded (${uploaded}/${expected})` : uploaded ? `⬆ upload the rest (${uploaded}/${expected})` : '⬆ upload to YouTube (private)'}
+      </button>
+      <button
+        className="primary"
+        disabled={busy || !uploaded || allPublic}
+        onClick={() => confirm('Make these videos PUBLIC on YouTube?') && onAction({action: 'publish'})}
+        title="make the uploaded videos public (and post Instagram Reels when set up)"
+      >
+        {s.job?.action === 'publish' ? working : allPublic ? '✓ published' : '✓ approve & publish'}
+      </button>
+    </div>
+  );
+};
+
+/** Review queue: watch everything, then upload / approve (publish) in one click each. */
 export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown>) => void}> = ({s, onAction}) => {
   const vids = s.outputs.filter((o) => o.name.endsWith('.mp4'));
   const yt = s.upload?.youtube ?? {};
-  const allPublic = Object.values(yt).length > 0 && Object.values(yt).every((v) => v.privacy === 'public');
   const thumb = s.outputs.find((o) => o.name === 'thumbnail.jpg');
   return (
     <>
@@ -19,9 +52,7 @@ export const Review: React.FC<{s: RunState; onAction: (b: Record<string, unknown
           </div>
         </div>
         <span className="spacer" />
-        <button className="primary" disabled={!Object.keys(yt).length || allPublic || Boolean(s.lock)} onClick={() => onAction({action: 'publish'})}>
-          {allPublic ? '✓ published' : '✓ approve & publish'}
-        </button>
+        <YouTubeButtons s={s} onAction={onAction} />
       </div>
       <div className="review">
         {vids.map((v) => {

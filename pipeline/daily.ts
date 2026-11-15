@@ -11,6 +11,7 @@
  *   npm run daily -- --run main/2026-11-15-history-hi [--from <stage> | --only <stage>] [--fresh] [--skip-upload]
  *   --fresh   pick a new topic / redo research + plan even if they exist
  *   --only    run just that stage (dashboard "retry"); no final notification / cleanup
+ *   --auto-publish   after the upload, make the videos public right away if QA passed (no manual approval)
  *
  * Extras: a lock so two runs never overlap, a notification on failure and when the videos are ready (desktop +
  * optional NOTIFY_URL webhook), the run is recorded in data/history.json once rendered, old runs / cache pruned
@@ -178,6 +179,15 @@ async function main() {
     }
   }
 
+  // Optional: publish immediately when QA passed (the owner chose "publish automatically" for this run).
+  if (args['auto-publish'] && !args['skip-upload'] && !only) {
+    const qa = fs.existsSync(path.join(runDir, 'qa.json')) ? (JSON.parse(fs.readFileSync(path.join(runDir, 'qa.json'), 'utf8')) as {ok: boolean}) : undefined;
+    if (qa?.ok) {
+      log.info('daily: auto-publish — QA passed, making the videos public');
+      const code = await runStage('upload.ts', ['--run', key, '--approve']);
+      if (code !== 0) log.error(`daily: auto-publish failed (exit ${code}) — publish from the dashboard Review tab`);
+    } else log.warn('daily: auto-publish skipped — QA did not pass; review and publish from the dashboard');
+  }
   updateStatus(runDir, date, (s) => {
     Object.assign(s, {state: 'done', endedAt: now(), current: undefined});
   });

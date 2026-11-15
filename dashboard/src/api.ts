@@ -14,6 +14,8 @@ export type RunState = {
   date: string;
   meta: RunMeta;
   live: boolean;
+  /** Upload / publish started from the UI and still running. */
+  job: {action: string; pid: number; startedAt: string} | null;
   lock: {pid: number; run: string; startedAt: string} | null;
   status: {state: 'idle' | 'running' | 'done' | 'failed'; current?: Stage; startedAt?: string; endedAt?: string; stages: Partial<Record<Stage, {state: StageState; startedAt?: string; endedAt?: string; durationMs?: number; error?: string}>>};
   activity: Partial<Record<Stage, string>>;

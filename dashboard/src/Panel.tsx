@@ -1,10 +1,11 @@
 import React from 'react';
 import {AGENTS} from './agents';
+import {YouTubeButtons} from './Pages';
 import {media, mmss, type RunState, type Stage} from './api';
 
 const fmtDur = (ms?: number) => (ms === undefined ? '—' : ms > 90_000 ? `${(ms / 60_000).toFixed(1)} min` : `${Math.round(ms / 1000)} s`);
 
-function Body({stage, s}: {stage: Stage; s: RunState}) {
+function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body: Record<string, unknown>) => void}) {
   switch (stage) {
     case 'topic':
       return s.topic ? (
@@ -313,6 +314,7 @@ function Body({stage, s}: {stage: Stage; s: RunState}) {
             </div>
           ))}
           {!s.upload && <p className="muted">Not uploaded yet.</p>}
+          <YouTubeButtons s={s} onAction={onAction} />
           <p className="muted">Instagram: {Object.keys(s.upload?.instagram ?? {}).length ? 'published' : 'not configured / waiting'}</p>
         </>
       );
@@ -356,7 +358,7 @@ export const Panel: React.FC<{stage: Stage; s: RunState; onAction: (body: Record
         {a.role} · took {fmtDur(st?.durationMs)}
       </p>
       {s.activity[stage] && <p style={{fontSize: 11}}>› {s.activity[stage]}</p>}
-      <Body stage={stage} s={s} />
+      <Body stage={stage} s={s} onAction={onAction} />
       <div className="actions">
         <button disabled={busy} onClick={() => onAction({action: 'stage', stage})} title="run only this stage again">
           ↻ retry this stage

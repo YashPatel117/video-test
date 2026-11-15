@@ -30,11 +30,13 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
   const [mode, setMode] = useState<'auto' | 'manual'>('auto');
   const [topic, setTopic] = useState('');
   const [skipUpload, setSkipUpload] = useState(false);
+  const [autoPublish, setAutoPublish] = useState(readLocal('nr.autoPublish') === '1');
   const [msg, setMsg] = useState<string>();
   const submit = async () => {
     writeLocal('nr.type', type);
     writeLocal('nr.lang', lang);
-    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload});
+    writeLocal('nr.autoPublish', autoPublish ? '1' : '0');
+    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload, autoPublish: !skipUpload && autoPublish});
     if (r.ok && r.run) onStarted(r.run);
     else setMsg(r.message);
   };
@@ -81,8 +83,12 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
         {mode === 'manual' && (
           <textarea value={topic} onChange={(e) => setTopic(e.target.value)} rows={3} placeholder={examples[type] ?? 'Describe the topic or scenario'} autoFocus />
         )}
-        <label className="sys" style={{display: 'block', margin: '10px 0'}}>
-          <input type="checkbox" checked={skipUpload} onChange={(e) => setSkipUpload(e.target.checked)} /> skip upload (render only)
+        <label className="sys" style={{display: 'block', margin: '10px 0 4px'}}>
+          <input type="checkbox" checked={skipUpload} onChange={(e) => setSkipUpload(e.target.checked)} /> skip upload (render only — upload later with the button)
+        </label>
+        <label className="sys" style={{display: 'block', margin: '0 0 10px', opacity: skipUpload ? 0.4 : 1}}>
+          <input type="checkbox" disabled={skipUpload} checked={autoPublish && !skipUpload} onChange={(e) => setAutoPublish(e.target.checked)} /> publish automatically when QA
+          passes (otherwise it uploads as private and waits for “approve & publish”)
         </label>
         {msg && <p className="qa-error">{msg}</p>}
         <div className="actions">

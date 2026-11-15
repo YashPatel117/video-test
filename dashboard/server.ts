@@ -9,7 +9,7 @@
  * - GET  /api/run/:ch/:id/player   plan + captions + durations for the in-browser Remotion Player
  * - GET  /api/events?run=ch/id     Server-Sent Events: state on every file change in the run folder
  * - GET  /api/system               schedule, disk, credentials (configured yes/no — never values)
- * - POST /api/action               {run, action: new|resume|stage|stop|publish, stage?, fresh?, skipUpload?,
+ * - POST /api/action               {run, action: new|resume|stage|stop|upload|publish, stage?, fresh?, skipUpload?, autoPublish?,
  *                                   channel?, type?, lang?, topic?}   ("new" creates the run and returns its key)
  * - GET  /media/:ch/:id/<path>     files of the run (Range support for video/audio)
  * Actions call the same scripts as the CLI (`daily`, `upload`), detached, logged to <run>/daily.out.
@@ -209,6 +209,7 @@ function runState(key: string) {
     date,
     meta,
     live,
+    job: jobs.get(key) ?? null,
     lock: lock ?? null,
     status,
     activity: activity(log),
@@ -351,13 +352,23 @@ function system() {
 }
 
 // ---------------------------------------------------------------- actions
-function launch(key: string, script: string, args: string[]) {
+/** Upload / publish jobs started from the UI (one at a time per run), shown as a status on the buttons. */
+const jobs = new Map<string, {action: string; pid: number; startedAt: string}>();
+
+function launch(key: string, script: string, args: string[], job?: string) {
   const dir = runDirFromKey(key)!;
   fs.mkdirSync(dir, {recursive: true});
   const out = fs.openSync(path.join(dir, 'daily.out'), 'a');
   fs.writeSync(out, `\n=== ${new Date().toISOString()} dashboard: ${script} ${args.join(' ')}\n`);
   const child = spawn(process.execPath, [TSX_CLI, script, '--run', key, ...args], {cwd: ROOT, detached: true, stdio: ['ignore', out, out], env: process.env});
   child.unref();
+  if (job && child.pid) {
+    jobs.set(key, {action: job, pid: child.pid, startedAt: new Date().toISOString()});
+    child.on('exit', () => {
+      jobs.delete(key);
+      push(key);
+    });
+  }
   return child.pid;
 }
 
@@ -367,6 +378,7 @@ type ActionBody = {
   stage?: string;
   fresh?: boolean;
   skipUpload?: boolean;
+  autoPublish?: boolean;
   channel?: string;
   type?: string;
   lang?: string;
@@ -389,7 +401,7 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
       return {ok: false, message: (e as Error).message};
     }
     const key = runKey(meta);
-    const pid = launch(key, 'pipeline/daily.ts', body.skipUpload ? ['--skip-upload'] : []);
+    const pid = launch(key, 'pipeline/daily.ts', body.skipUpload ? ['--skip-upload'] : body.autoPublish ? ['--auto-publish'] : []);
     return {ok: true, message: `started ${key} (pid ${pid})`, run: key};
   }
   const key = body.run ?? '';
@@ -407,10 +419,12 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
       const pid = launch(key, 'pipeline/daily.ts', args);
       return {ok: true, message: `started (pid ${pid})`};
     }
+    case 'upload':
     case 'publish': {
-      if (lock) return {ok: false, message: 'wait for the running pipeline to finish'};
-      const pid = launch(key, 'pipeline/upload.ts', ['--approve']);
-      return {ok: true, message: `publishing (pid ${pid})`};
+      if (lock && lock.run === key) return {ok: false, message: 'wait for this run to finish'};
+      if (jobs.has(key)) return {ok: false, message: `already ${jobs.get(key)!.action === 'publish' ? 'publishing' : 'uploading'}…`};
+      const pid = launch(key, 'pipeline/upload.ts', body.action === 'publish' ? ['--approve'] : [], body.action);
+      return {ok: true, message: body.action === 'publish' ? `publishing (pid ${pid})…` : `uploading to YouTube as private (pid ${pid})…`};
     }
     case 'stop': {
       if (!lock) return {ok: false, message: 'nothing is running'};
