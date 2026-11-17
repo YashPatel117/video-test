@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {MODEL_UNAVAILABLE} from '../pipeline/lib/claude';
 import {classifyFailure, garbledLines, parseResetTime} from '../pipeline/lib/recovery';
 
 const at = (h: number, m = 0) => new Date(2026, 10, 15, h, m, 0, 0);
@@ -51,6 +52,11 @@ test('classifyFailure: real problems are not retried', () => {
 test('classifyFailure: an early optional-source error does not count', () => {
   const early = ['topic: reddit failed: HTTP 429 for https://www.reddit.com', ...Array.from({length: 25}, (_, i) => `line ${i}`), 'plan failed: Plan failed validation'];
   assert.equal(classifyFailure(early.join('\n')).kind, 'fatal');
+});
+
+test('MODEL_UNAVAILABLE: the real "needs credits" message switches models, a usage limit does not', () => {
+  assert.ok(MODEL_UNAVAILABLE.test('claude -p failed (success): Fable 5.2 requires usage credits. Switch to another model, or manage usage credits at https://claude.ai/settings/usage'));
+  assert.ok(!MODEL_UNAVAILABLE.test("You've hit your 5-hour limit · resets 6:30pm (Asia/Kolkata)"));
 });
 
 test('garbledLines: far below the normal range only', () => {

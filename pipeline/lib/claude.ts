@@ -36,7 +36,23 @@ type Envelope = {
 /** Windows needs a shell for claude.cmd; quote every arg ourselves then. */
 const winQuote = (a: string) => `"${a.replace(/"/g, '\\"')}"`;
 
+/** The account can't use this model right now (needs credits / not on the plan) — a different model will work. */
+export const MODEL_UNAVAILABLE = /requires usage credits|switch to another model|not available on your plan|model .{0,40}(not found|not available|unavailable)/i;
+const FALLBACK_MODEL = 'sonnet';
+
 export async function runClaude(prompt: string, opts: ClaudeOptions = {}): Promise<ClaudeResult> {
+  try {
+    return await runClaudeOnce(prompt, opts);
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (!MODEL_UNAVAILABLE.test(msg) || opts.model === FALLBACK_MODEL) throw e;
+    console.error(`claude: model "${opts.model ?? 'default'}" is not available (${msg.split('\n')[0].slice(0, 160)}) — using ${FALLBACK_MODEL} instead`);
+    // A resumed session belongs to the old model's conversation; it still resumes fine with another model.
+    return runClaudeOnce(prompt, {...opts, model: FALLBACK_MODEL});
+  }
+}
+
+async function runClaudeOnce(prompt: string, opts: ClaudeOptions): Promise<ClaudeResult> {
   const tools = opts.tools ?? [];
   const args = ['-p', '--output-format', 'json', '--tools', tools.join(',')];
   if (tools.length) args.push('--allowedTools', tools.join(','));

@@ -7,7 +7,7 @@
  * Every reply is kept in runs/<date>/planner/ for review.
  *
  * Usage: npm run stage:plan -- [--date YYYY-MM-DD] [--force] [--attempts 3]
- * Env:   PLANNER_MODEL (default: Claude Code's default model), PLANNER_EFFORT (optional)
+ * Env:   PLANNER_MODEL (default opus), PLANNER_EFFORT (optional)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -196,7 +196,8 @@ async function main() {
 
   const opts: ClaudeOptions = {
     tools: ['WebSearch', 'WebFetch', 'Read'],
-    model: env('PLANNER_MODEL'),
+    // Always a fixed model: without one, `claude -p` uses whatever /model was last picked in a chat on this PC.
+    model: env('PLANNER_MODEL') ?? 'opus',
     effort: env('PLANNER_EFFORT'),
     timeoutMs: 25 * 60_000,
   };
