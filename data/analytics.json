@@ -1,14 +1,126 @@
 {
-  "updatedAt": "2026-11-15T17:40:24.450Z",
+  "updatedAt": "2026-11-17T17:44:55.723Z",
   "channel": {
     "last28": {
-      "views": 17,
-      "minutesWatched": 1,
-      "subsGained": 0,
+      "views": 514,
+      "minutesWatched": 152,
+      "subsGained": 2,
       "subsLost": 0
     }
   },
   "videos": {
+    "TGEByB4nekw": {
+      "videoId": "TGEByB4nekw",
+      "date": "2026-11-17",
+      "channel": "main",
+      "runId": "2026-11-17-history-en",
+      "contentType": "history",
+      "lang": "en",
+      "key": "long",
+      "kind": "long",
+      "title": "Two Gold Contacts, a Razor and a Rivalry: How the Transistor Was Born",
+      "topic": "The Transistor: How Three Scientists Invented the Device Behind Modern Life",
+      "format": "timeline",
+      "hook": "Nineteen forty-seven. In a quiet lab, two scientists pressed two gold contacts onto a crystal… and a signal came out stronger than it went in.",
+      "palette": "ember",
+      "voice": "am_michael",
+      "mood": "mysterious",
+      "captionStyle": "underline",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 460,
+      "url": "https://youtu.be/TGEByB4nekw",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-17T17:43:12Z",
+        "privacy": "private"
+      }
+    },
+    "fEY7C5P4GUA": {
+      "videoId": "fEY7C5P4GUA",
+      "date": "2026-11-17",
+      "channel": "main",
+      "runId": "2026-11-17-history-en",
+      "contentType": "history",
+      "lang": "en",
+      "key": "short1",
+      "kind": "short",
+      "title": "How a Razor Blade Helped Invent the Transistor",
+      "topic": "The Transistor: How Three Scientists Invented the Device Behind Modern Life",
+      "format": "timeline",
+      "hook": "How did a razor blade help invent the transistor in nineteen forty-seven?",
+      "palette": "ember",
+      "voice": "am_michael",
+      "mood": "mysterious",
+      "captionStyle": "underline",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 52,
+      "url": "https://youtube.com/shorts/fEY7C5P4GUA",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-17T17:44:27Z",
+        "privacy": "private"
+      }
+    },
+    "tR_eYSN7VMY": {
+      "videoId": "tR_eYSN7VMY",
+      "date": "2026-11-17",
+      "channel": "main",
+      "runId": "2026-11-17-history-en",
+      "contentType": "history",
+      "lang": "en",
+      "key": "short2",
+      "kind": "short",
+      "title": "Why Wasn't the Boss Named a Transistor Inventor?",
+      "topic": "The Transistor: How Three Scientists Invented the Device Behind Modern Life",
+      "format": "timeline",
+      "hook": "Why wasn't the man in charge named an inventor of the transistor?",
+      "palette": "ember",
+      "voice": "am_michael",
+      "mood": "mysterious",
+      "captionStyle": "underline",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 54,
+      "url": "https://youtube.com/shorts/tR_eYSN7VMY",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-17T17:44:35Z",
+        "privacy": "private"
+      }
+    },
+    "q-PTg__iyIw": {
+      "videoId": "q-PTg__iyIw",
+      "date": "2026-11-17",
+      "channel": "main",
+      "runId": "2026-11-17-history-en",
+      "contentType": "history",
+      "lang": "en",
+      "key": "short3",
+      "kind": "short",
+      "title": "From Page 46 to Every Phone: The Transistor",
+      "topic": "The Transistor: How Three Scientists Invented the Device Behind Modern Life",
+      "format": "timeline",
+      "hook": "The device inside your phone was born in nineteen forty-seven.",
+      "palette": "ember",
+      "voice": "am_michael",
+      "mood": "mysterious",
+      "captionStyle": "underline",
+      "topicSource": "wikipedia:on-this-day",
+      "durationSec": 55,
+      "url": "https://youtube.com/shorts/q-PTg__iyIw",
+      "stats": {
+        "views": 0,
+        "likes": 0,
+        "comments": 0,
+        "publishedAt": "2026-11-17T17:44:42Z",
+        "privacy": "private"
+      }
+    },
     "FUXBWLdhw-U": {
       "videoId": "FUXBWLdhw-U",
       "date": "2026-11-15",
@@ -30,11 +142,11 @@
       "durationSec": 470,
       "url": "https://youtu.be/FUXBWLdhw-U",
       "stats": {
-        "views": 0,
+        "views": 2,
         "likes": 0,
         "comments": 0,
-        "publishedAt": "2026-11-15T17:39:07Z",
-        "privacy": "private"
+        "publishedAt": "2026-11-15T17:42:55Z",
+        "privacy": "public"
       }
     },
     "GgIUTSrt59c": {
@@ -58,11 +170,11 @@
       "durationSec": 56,
       "url": "https://youtube.com/shorts/GgIUTSrt59c",
       "stats": {
-        "views": 0,
+        "views": 4,
         "likes": 0,
-        "comments": 0,
-        "publishedAt": "2026-11-15T17:39:53Z",
-        "privacy": "private"
+        "comments": 1,
+        "publishedAt": "2026-11-15T17:42:57Z",
+        "privacy": "public"
       }
     },
     "9nkZFHsckq4": {
@@ -88,9 +200,9 @@
       "stats": {
         "views": 0,
         "likes": 0,
-        "comments": 0,
-        "publishedAt": "2026-11-15T17:39:59Z",
-        "privacy": "private"
+        "comments": 1,
+        "publishedAt": "2026-11-15T17:43:00Z",
+        "privacy": "public"
       }
     },
     "OXDIUn1K1_I": {
@@ -114,11 +226,11 @@
       "durationSec": 59,
       "url": "https://youtube.com/shorts/OXDIUn1K1_I",
       "stats": {
-        "views": 0,
+        "views": 5,
         "likes": 0,
-        "comments": 0,
-        "publishedAt": "2026-11-15T17:40:07Z",
-        "privacy": "private"
+        "comments": 1,
+        "publishedAt": "2026-11-15T17:43:03Z",
+        "privacy": "public"
       }
     },
     "8N02jv1TV6U": {
@@ -142,11 +254,11 @@
       "durationSec": 56,
       "url": "https://youtube.com/shorts/8N02jv1TV6U",
       "stats": {
-        "views": 0,
+        "views": 4,
         "likes": 0,
-        "comments": 0,
-        "publishedAt": "2026-11-15T17:40:15Z",
-        "privacy": "private"
+        "comments": 1,
+        "publishedAt": "2026-11-15T17:43:06Z",
+        "privacy": "public"
       }
     },
     "pQrOkwRHj-M": {
@@ -198,7 +310,7 @@
       "durationSec": 56,
       "url": "https://youtube.com/shorts/kXqtYU2nzJ0",
       "stats": {
-        "views": 0,
+        "views": 1,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-15T08:15:45Z",
@@ -226,7 +338,7 @@
       "durationSec": 57,
       "url": "https://youtube.com/shorts/BOxnYo5Avrk",
       "stats": {
-        "views": 2,
+        "views": 4,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-15T08:15:19Z",
@@ -282,11 +394,21 @@
       "durationSec": 458,
       "url": "https://youtu.be/Pr-KIPi-r4o",
       "stats": {
-        "views": 5,
+        "views": 6,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-15T06:50:38Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 1,
+        "minutesWatched": 0,
+        "avgViewDurationSec": 1,
+        "avgViewPct": 0.27,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "QkodyCG9t90": {
@@ -310,11 +432,21 @@
       "durationSec": 51,
       "url": "https://youtube.com/shorts/QkodyCG9t90",
       "stats": {
-        "views": 18,
+        "views": 19,
         "likes": 1,
         "comments": 0,
         "publishedAt": "2026-11-15T06:53:27Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 2,
+        "minutesWatched": 0,
+        "avgViewDurationSec": 32,
+        "avgViewPct": 63.27,
+        "likes": 1,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "LKOYDixNUys": {
@@ -338,11 +470,21 @@
       "durationSec": 55,
       "url": "https://youtube.com/shorts/LKOYDixNUys",
       "stats": {
-        "views": 12,
+        "views": 17,
         "likes": 1,
         "comments": 0,
         "publishedAt": "2026-11-15T06:53:01Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 7,
+        "minutesWatched": 0,
+        "avgViewDurationSec": 10,
+        "avgViewPct": 18.85,
+        "likes": 2,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "h9HHIlgVoTk": {
@@ -366,11 +508,21 @@
       "durationSec": 57,
       "url": "https://youtube.com/shorts/h9HHIlgVoTk",
       "stats": {
-        "views": 197,
+        "views": 210,
         "likes": 6,
         "comments": 0,
         "publishedAt": "2026-11-15T06:52:25Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 18,
+        "minutesWatched": 1,
+        "avgViewDurationSec": 23,
+        "avgViewPct": 41.21,
+        "likes": 1,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "E7CO2wxTO8c": {
@@ -394,11 +546,21 @@
       "durationSec": 479,
       "url": "https://youtu.be/E7CO2wxTO8c",
       "stats": {
-        "views": 19,
+        "views": 23,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:16Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 16,
+        "minutesWatched": 24,
+        "avgViewDurationSec": 97,
+        "avgViewPct": 20.31,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "VPa2-X7Nlcc": {
@@ -427,6 +589,27 @@
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:19Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 216,
+        "minutesWatched": 93,
+        "avgViewDurationSec": 57,
+        "avgViewPct": 99,
+        "likes": 7,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 2
+      },
+      "retention": {
+        "points": {
+          "0": 1.35,
+          "1": 0.375,
+          "0.1": 1.175,
+          "0.25": 0.925,
+          "0.5": 0.85,
+          "0.75": 0.6
+        },
+        "relativeAt25": 0.611
       }
     },
     "sNpaXw0PclQ": {
@@ -450,11 +633,21 @@
       "durationSec": 53,
       "url": "https://youtube.com/shorts/sNpaXw0PclQ",
       "stats": {
-        "views": 11,
+        "views": 9,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:21Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 9,
+        "minutesWatched": 1,
+        "avgViewDurationSec": 23,
+        "avgViewPct": 43.81,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "Qr3JIU8G2Ck": {
@@ -478,11 +671,21 @@
       "durationSec": 56,
       "url": "https://youtube.com/shorts/Qr3JIU8G2Ck",
       "stats": {
-        "views": 46,
+        "views": 49,
         "likes": 1,
         "comments": 0,
         "publishedAt": "2026-11-14T04:48:24Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 46,
+        "minutesWatched": 7,
+        "avgViewDurationSec": 21,
+        "avgViewPct": 36.9,
+        "likes": 1,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "aTSHlH6s-fA": {
@@ -511,6 +714,16 @@
         "comments": 0,
         "publishedAt": "2026-11-13T20:38:45Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 0,
+        "minutesWatched": 0,
+        "avgViewDurationSec": 0,
+        "avgViewPct": 0,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "cDaJcr2Jjj0": {
@@ -534,11 +747,21 @@
       "durationSec": 48,
       "url": "https://youtube.com/shorts/cDaJcr2Jjj0",
       "stats": {
-        "views": 18,
+        "views": 19,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-13T20:40:48Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 18,
+        "minutesWatched": 2,
+        "avgViewDurationSec": 20,
+        "avgViewPct": 41.73,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
       }
     },
     "7TFYXxOfeTQ": {
@@ -562,11 +785,32 @@
       "durationSec": 48,
       "url": "https://youtube.com/shorts/7TFYXxOfeTQ",
       "stats": {
-        "views": 62,
+        "views": 64,
         "likes": 0,
         "comments": 0,
         "publishedAt": "2026-11-13T20:40:50Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 57,
+        "minutesWatched": 4,
+        "avgViewDurationSec": 13,
+        "avgViewPct": 27.97,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "subsGained": 0
+      },
+      "retention": {
+        "points": {
+          "0": 1,
+          "1": 0.071,
+          "0.1": 1,
+          "0.25": 0.357,
+          "0.5": 0.214,
+          "0.75": 0.071
+        },
+        "relativeAt25": 0.049
       }
     },
     "vcDwjnnwkt4": {
@@ -590,11 +834,32 @@
       "durationSec": 43,
       "url": "https://youtube.com/shorts/vcDwjnnwkt4",
       "stats": {
-        "views": 123,
+        "views": 126,
         "likes": 3,
         "comments": 2,
         "publishedAt": "2026-11-13T20:39:08Z",
         "privacy": "public"
+      },
+      "analytics": {
+        "views": 109,
+        "minutesWatched": 13,
+        "avgViewDurationSec": 26,
+        "avgViewPct": 61.46,
+        "likes": 3,
+        "comments": 1,
+        "shares": 0,
+        "subsGained": 0
+      },
+      "retention": {
+        "points": {
+          "0": 1.286,
+          "1": 0.321,
+          "0.1": 1.25,
+          "0.25": 0.679,
+          "0.5": 0.607,
+          "0.75": 0.429
+        },
+        "relativeAt25": 0.49
       }
     }
   }

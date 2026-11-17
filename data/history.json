@@ -108,6 +108,28 @@
         "17 नवंबर: Nvidia का सबसे बड़ा इम्तिहान | Q3 Results"
       ],
       "experiment": "shorts: 2 question hooks (why Huang resigned, who now runs Nvidia) vs 2 statement hooks (share-price shock, Nov 17 results test)"
+    },
+    {
+      "date": "2026-11-17",
+      "channel": "main",
+      "runId": "2026-11-17-history-en",
+      "contentType": "history",
+      "lang": "en",
+      "topic": "The Transistor: How Three Scientists Invented the Device Behind Modern Life",
+      "title": "Two Gold Contacts, a Razor and a Rivalry: How the Transistor Was Born",
+      "format": "timeline",
+      "palette": "ember",
+      "captionStyle": "underline",
+      "musicMood": "mysterious",
+      "voiceId": "am_michael",
+      "hook": "Nineteen forty-seven. In a quiet lab, two scientists pressed two gold contacts onto a crystal… and a signal came out stronger than it went in.",
+      "shorts": [
+        "How a Razor Blade Helped Invent the Transistor",
+        "Why Wasn't the Boss Named a Transistor Inventor?",
+        "From Page 46 to Every Phone: The Transistor"
+      ],
+      "source": "https://en.wikipedia.org/wiki/John_Bardeen",
+      "experiment": "shorts: 2 curiosity-question hooks (short1, short2) vs 1 statement hook (short3), with the same palette, voice and length band"
     }
   ]
 }
