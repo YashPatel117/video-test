@@ -1,5 +1,6 @@
 import React from 'react';
-import {Composition} from 'remotion';
+import {Composition, Still} from 'remotion';
+import {Thumbnail} from './compositions/Thumbnail';
 import samplePlan from '../../samples/plan.sample.json';
 import type {PlanInput} from '../../pipeline/schema';
 import {FPS} from './lib/timeline';
@@ -32,6 +33,7 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={defaultProps}
         calculateMetadata={calcShort}
       />
+      <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{plan: samplePlan as PlanInput, brandName: 'Orbit Notes'}} />
     </>
   );
 };

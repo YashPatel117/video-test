@@ -41,8 +41,10 @@ export const Headline: React.FC<{
       }}
     >
       {words.map((raw, i) => {
-        const emphasized = /^\*.*\*[.,!?:;]*$/.test(raw);
-        const word = emphasized ? raw.replace(/\*/g, '') : raw;
+        // "*word*" with optional punctuation/quotes around it, e.g. “*minutes*”.
+        const m = /^([^*]*)\*([^*]+)\*([^*]*)$/.exec(raw);
+        const emphasized = Boolean(m);
+        const word = m ? m[2] : raw;
         const p = spring({frame: frame - delay - i * stagger, fps, config: {damping: 16, mass: 0.7, stiffness: 120}});
         return (
           <span
@@ -52,18 +54,25 @@ export const Headline: React.FC<{
               opacity: interpolate(p, [0, 0.6], [0, 1], {extrapolateRight: 'clamp'}),
               transform: `translateY(${(1 - p) * fontSize * 0.55}px) scale(${0.92 + 0.08 * p})`,
               filter: `blur(${(1 - p) * 10}px)`,
-              ...(emphasized
-                ? {
-                    background: `linear-gradient(100deg, ${palette.accent} 0%, ${palette.accent2} 100%)`,
-                    WebkitBackgroundClip: 'text',
-                    backgroundClip: 'text',
-                    color: 'transparent',
-                    textShadow: 'none',
-                  }
-                : {}),
             }}
           >
-            {word}
+            {m?.[1]}
+            <span
+              style={
+                emphasized
+                  ? {
+                      background: `linear-gradient(100deg, ${palette.accent} 0%, ${palette.accent2} 100%)`,
+                      WebkitBackgroundClip: 'text',
+                      backgroundClip: 'text',
+                      color: 'transparent',
+                      textShadow: 'none',
+                    }
+                  : undefined
+              }
+            >
+              {word}
+            </span>
+            {m?.[3]}
           </span>
         );
       })}

@@ -51,6 +51,7 @@ async function main() {
   const scaled = files.map((_, i) => `[${i}:v]scale=${tw}:${th}[v${i}]`).join(';');
   const filter = files.length > 1 ? `${scaled};${files.map((_, i) => `[v${i}]`).join('')}xstack=inputs=${files.length}:layout=${layout}:fill=black` : `[0:v]scale=${tw}:${th}`;
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', filter, '-frames:v', '1', sheet], {stdio: 'inherit'});
+  fs.rmSync(serveUrl, {recursive: true, force: true}); // bundle() leaves ~230 MB in the OS temp dir
   if (r.status === 0) console.log(`contact sheet (${cols}x${rows}): ${path.relative(ROOT, sheet)}`);
 }
 

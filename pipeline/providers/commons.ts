@@ -11,7 +11,7 @@ import {z} from 'zod';
 import {cachedSearch} from '../lib/cache';
 import {env} from '../lib/env';
 import {getJson} from '../lib/http';
-import type {Candidate, MediaKind, Orientation, StockProvider} from './types';
+import {providerContext, type Candidate, type MediaKind, type Orientation, type StockProvider} from './types';
 
 const Meta = z.record(z.string(), z.object({value: z.unknown()}).partial());
 const Page = z.object({
@@ -79,10 +79,13 @@ export const commons: StockProvider = {
       const license = `${strip(m.License?.value)} ${strip(m.LicenseShortName?.value)}`.trim();
       if (!OK_LICENSE.test(strip(m.License?.value) || strip(m.LicenseShortName?.value)) || BAD_LICENSE.test(license)) return [];
       if (/trademark|personality/i.test(strip(m.Restrictions?.value))) return [];
-      if (NOT_BROLL.test(p.title)) return [];
+      // Space wants B-roll; history / news want maps, portraits, posters, documents too.
+      const archive = providerContext.contentType !== 'space';
+      if (!archive && NOT_BROLL.test(p.title)) return [];
+      if (/\b(logo|icon|coat of arms|signature|flag)\b/i.test(p.title)) return [];
       const ratio = ii.width / ii.height;
-      // Skip panoramas / strips that crop badly in either format.
-      if (ratio > 2.4 || ratio < 0.45 || Math.max(ii.width, ii.height) < 1280) return [];
+      // Skip panoramas / strips that crop badly in either format (old images are often smaller: allow 800 px).
+      if (ratio > 2.4 || ratio < 0.45 || Math.max(ii.width, ii.height) < (archive ? 800 : 1280)) return [];
       const useThumb = ii.thumburl && ii.thumbwidth && ii.thumbheight && ii.thumbwidth < ii.width;
       const file = useThumb
         ? {url: ii.thumburl!, width: ii.thumbwidth!, height: ii.thumbheight!, ext: ii.mime === 'image/png' ? 'png' : 'jpg'}

@@ -56,7 +56,7 @@ If a stage fails, rerun only that stage.
 ## Folder structure (target)
 ```
 /CLAUDE.md                 this file
-/docs/                     SETUP (Windows + macOS), ROADMAP, SCENE_SCHEMA, UPLOADS, CONTENT_RULES
+/docs/                     SETUP (Windows + macOS), WINDOWS (handoff), ROADMAP, SCENE_SCHEMA, UPLOADS, CONTENT_RULES
 /.claude/skills/scene-planner/SKILL.md
 /remotion/                 Remotion project (compositions: LongVideo, Short)
   src/scenes/              StockScene, ImageMotionScene, ThreeScene, TextScene, StatScene...
@@ -71,7 +71,7 @@ If a stage fails, rerun only that stage.
 ```
 
 ## Conventions
-- Every stage: `npm run stage:<name> -- --date=YYYY-MM-DD`; `npm run daily` runs all in order.
+- Every stage: `npm run stage:<name> -- --run <channel>/<run-id>`; `npm run daily` runs all in order (see top of status).
 - Validate `plan.json` with **zod** before rendering.
 - Remotion compositions take the plan as `inputProps`; durations are computed from audio length, not hardcoded.
 - Shorts are built from the **same plan** (`plan.shorts[]` references scene ids) — re-layout to 9:16, bigger captions, hook in first 2s.
@@ -83,8 +83,167 @@ See `docs/CONTENT_RULES.md`. Avoid "inauthentic / mass-produced" patterns: vary 
 visuals and structure; every video must give real value. Uploads go **private first**; human approves.
 
 ## Current status
-**Phase 3 (assets) — done, awaiting review (2026-11-13).** Phases 1–2 done. Next: Phase 4 (topic + plan generation).
-Remaining after that: 5 (upload), 6 (automation + QA), 7 (dashboard), 8 (learning loop).
+**Production runs on the Windows PC since 2026-11-15** (`C:\Projects\video-test`; first real run: news · hi · Parler,
+uploaded). Windows notes: PyPI over IPv6 stalls on this network (both venvs have `zz_prefer_ipv4.pth`); Parler needs
+`sentencepiece==0.2.0` (protobuf < 5); the GTX 1050 runs Parler at ~6× realtime (≈ 50 min of voice per long video).
+
+**Self-defence layer (2026-11-15) — how runs survive without a human.**
+- `npm run doctor [-- --fix | --quick | --no-claude]` (`pipeline/lib/doctor.ts`): tools, disk, venvs, package imports,
+  GPU, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
+  `daily` runs the quick checks first (preflight) and stops in seconds if the PC is not ready.
+- `daily` (`runStageResilient`, rules in `pipeline/lib/recovery.ts`, tested): stage output tail is classified —
+  connection errors → retry after 30 s / 180 s; Claude usage limit → sleep until the reset time in the message
+  (+2 min, ≤ 3 waits), then continue; Parler voice fatal twice → run.json `voiceEngine` becomes kokoro
+  (`voiceFallback` = reason) and the run carries on. Everything else fails as before.
+- Narration self-repair: after captions, lines under the floor (`CAPTION_FLOOR` hi 0.30 / en 0.50, env
+  `QA_CAPTION_FLOOR_HI|EN`) are deleted and re-spoken (Parler only — Kokoro is deterministic), max 2 rounds. Lines
+  still under the floor become QA warning `narration`, which **blocks auto-publish** (upload stays private).
+- `tts_parler.py`: sentences < 3 words are joined to a neighbour, empty/silent generations retried 3×, every finished
+  WAV gets `<wav>.json` (hash|tuning) so a crash keeps the finished lines.
+- Run settings `skipUpload` / `autoPublish` live in run.json (resume keeps them; `--no-skip-upload`,
+  `--no-auto-publish` clear them).
+- Python jobs run with `HF_HUB_OFFLINE=1` (models from the local cache; one automatic online retry if a file is
+  missing). State files are written atomically (`lib/fsx.ts`); JSON readers accept a BOM.
+- Python versions are pinned: `py/constraints.txt`, `py/constraints-parler.txt` (pip `-c`), Parler by commit.
+- Render: `colorSpace: 'bt709'` (without it the MP4s are full-range yuvj420p and QA rejects them).
+- `npm test` (node:test via tsx, `tests/`): recovery rules, atomic writes, JSON extraction, timeline, Parler splitter.
+- Dashboard on the phone: `DASHBOARD_LAN=1` + key link (docs/WINDOWS.md §10).
+
+**Channels, content types, languages (2026-11-15) — read this first.**
+- Runs are no longer one-per-date. A run = channel + content type + language:
+  `runs/<channel>/<YYYY-MM-DD>-<type>-<lang>[-N]/` with `run.json` (`lib/runs.ts`). Run key: `main/2026-11-15-history-hi`.
+  Every stage takes `--run <key>` (or `--plan`; `--date D` still resolves when that day has exactly one run).
+  Channels: `data/channels.json` (only `main` for now; `youtube` = credentials prefix, e.g. YT → YT_CLIENT_ID…).
+- Content types `space | history | news`, languages `en | hi`. No schedule — the owner starts runs manually:
+  `npm run daily -- --type history --lang hi [--topic "scenario"] [--skip-upload]` or dashboard "+ new run".
+- Topic: auto (per-type sources + pick rules in `pipeline/niches.ts`: space = NASA/ScienceDaily/Reddit/Trends;
+  history = Wikipedia "On this day" REST + Reddit + Trends; news = Google News RSS en-IN / hi-IN / world + Trends
+  (down-weighted) + Reddit) or manual (`run.json.topicInput`).
+- New stage **research** (`pipeline/research.ts`, after topic): `claude -p` (RESEARCH_MODEL, default sonnet,
+  WebSearch/WebFetch) → `research.json` (summary, storyBeats, keyFacts with source URLs, timeline, numbers, quotes,
+  disputed, imageIdeas, sources; zod + one fix retry). The planner writes only from it.
+- Narration: `docs/styles/narration.md` (writing for TTS: rhythm, pauses, cliffhangers) + `docs/styles/<type>.md` +
+  `docs/styles/hindi.md` go into the planner prompt. Scenes have `pace` (slow 0.9× / normal / fast 1.08×; `PACE_SPEED`
+  in schema; part of the voice hash only when not normal). `py/tts_kokoro.py` synthesizes sentence by sentence with
+  pauses (. । 0.32 s, ? ! 0.4 s, … 0.55 s). Plans need ≥ 3 paced scenes.
+- Hindi: Kokoro lang "h", voices hf_alpha / hf_beta / hm_omega / hm_psi (read Devanagari; verified by Whisper
+  round-trip). Narration must be all Devanagari (planner check). Captions: faster-whisper multilingual `small`
+  (WHISPER_MODEL_HI), alignment on a Devanagari consonant skeleton (marks/nukta/vowel signs dropped), digits as
+  single tokens; caption warn threshold 45 % for hi (85 % en). Font fallback Hind (Devanagari) in `lib/fonts.ts`.
+- Images: providers per type (assets.ts): space NASA+Commons; history Commons (maps/portraits allowed via
+  `providerContext`) + **The Met Open Access** (v1.1 search — v1 retired 2026-10-01) + **Openverse** (was HTTP 504 on
+  2026-11-15, skipped on failure); news Commons + Openverse. AI fallback: local ComfyUI, else **Cloudflare Workers AI
+  FLUX schnell** (free 10k neurons/day ≈ 170 images; CF_ACCOUNT_ID + CF_API_TOKEN) for ai_image scenes AND for stock
+  scenes with no archive match (illustration style; news never photorealistic; marked ai → synthetic-media flag).
+- YouTube category per type (28 / 27 Education / 25 News). learn + insights segment by content type and language.
+- Dashboard: channel selector, run picker (date · type · lang · ✎ manual · title), "+ new run" form, RESEARCHER robot
+  (11 rooms, 4-column snake, view box auto-fitted in `agents.ts`). API keyed by run (`/api/run/:ch/:id`,
+  `/api/events?run=`, `/media/:ch/:id/…`, action "new" creates the run server-side and returns its key).
+
+**Moving production to the Windows PC (2026-11-14): read `docs/WINDOWS.md` first** — setup, verification order,
+and the Windows code paths that have never run yet (scheduler, toast, claude.cmd spawn, taskkill).
+
+**Phase 8 (learning loop) — done, awaiting review (2026-11-14). All 8 phases built.** Instagram skipped for now
+(no Business/Creator account). No schedule (removed 2026-11-15 — runs are started manually). Branch `phases-4-6` (main = Phases 1-3).
+
+Phase 8 — learning loop:
+- `stage:learn` (`pipeline/learn.ts`, 10th stage of `daily`, after upload; analytics errors only warn): joins every
+  uploaded video (runs/*/upload.json) with how it was made (format, hook, palette, voice, music, caption style,
+  topic source, length from the timeline) and pulls `lib/analytics.ts`: Data API statistics (real-time) + Analytics
+  API v2 `dimensions=video` (watch time, avg view %, shares, subs; data lags ~2-3 days — rows are empty for new
+  videos) + retention (`elapsedVideoTimeRatio`, one video per call, only ≥ 20 views, ≤ 40 calls) → `data/analytics.json`.
+- Weekly (insights.md older than `--days` 7, or `npm run insights`): aggregates per variable (separately for long /
+  Shorts; median views, avg view %, retention at 25 %) → `claude -p` (INSIGHTS_MODEL, default sonnet) writes
+  `data/insights.md` (What works / avoid / Next experiment / Confidence; claims need n ≥ 3 and big differences).
+  Fewer than `--min-videos` (3) videos older than 2 days → a deterministic "exploring" brief instead.
+- Consumers: `plan.ts` prompt (apply backed insights, run the experiment, fill plan `experiment` — new schema field,
+  saved in history) and `topic.ts` pick prompt. Dashboard: ANALYST robot (step 10, room at grid 3,1) with a
+  feedback pipe to the Scout; panel shows insights + per-video views / % viewed / retention; History tab shows insights.
+- OAuth scopes already include `yt-analytics.readonly` (YouTube Analytics API must be enabled in the Cloud project — it is).
+
+Phase 7 (dashboard) — "The Content Factory" (`npm run dashboard` → http://localhost:4000, `dashboard:dev` rebuilds on change):
+- `dashboard/server.ts`: plain node http on 127.0.0.1, esbuild bundles `dashboard/src` in memory (no Vite). SSE
+  `/api/events?date=` pushes the aggregated run state on every file change in `runs/<date>/` (fs.watch recursive)
+  + 3 s heartbeat. `/media/<date>/…` serves run files with Range. Actions (`POST /api/action`: run / resume /
+  stage / stop / publish) spawn the same scripts detached (`daily --from|--only`, `upload --approve`), output in
+  `runs/<date>/daily.out`. YouTube views via `videos.list statistics` (cached 10 min). Credentials shown yes/no only.
+- State files: `daily` writes `runs/<date>/status.json` (`lib/status.ts`; per-stage state/timings), render writes
+  `render-progress.json` (frames rendered/encoded per job, mastering). Runs without status.json are inferred from
+  their output files; a "running" stage whose process is gone shows failed/interrupted.
+- UI (`dashboard/src`): isometric factory SVG (`agents.ts` projection; rooms need gap ≈ 2×wall height or the next
+  row's walls hide the floor labels), one robot per stage (`Robot.tsx`: asleep / working / done / failed), live wall
+  screens per agent (`Screens.tsx`, foreignObject with iso matrices), conveyors that flow into the running stage,
+  packets on hand-off (+ "replay"), speech bubble = latest log line for that stage. Side: **Render monitor** — the
+  real compositions in `@remotion/player` (media via `window.remotion_staticBase = /media/<date>`), "follow" mode
+  seeks to the frame Chrome headless just rendered; also free play / final MP4. Agent panel with details + retry /
+  run-from-here / regenerate. Tabs: Review (all videos + approve & publish), History (runs + YouTube views).
+- Stop = SIGTERM to daily, which kills its stage's whole process tree (`lib/proc.ts` — Remotion's Chrome runs in its
+  own process group) and marks the stage "stopped by user"; the server tree-kills leftovers after 6 s.
+- render/preview now delete Remotion's ~230 MB temp bundle (it was leaking one per render into the OS temp dir).
+- Memory: a render + dashboard Player + extra Chrome pushed this 8-GB-class Mac to ~5 GB swap; disk free is only a
+  few GB, so keep an eye on it (swap lives on the same disk).
+
+Phase 6:
+- `daily` order: topic → plan → assets → voice → captions → music → render → **qa** → upload. Lock file
+  `runs/.daily.lock` (pid) prevents overlapping runs; history is recorded right after render; on failure / success a
+  notification (`lib/notify.ts`: macOS osascript, Windows PowerShell toast, Linux notify-send, plus `NOTIFY_URL`
+  ntfy.sh or Discord webhook); housekeeping `lib/retention.ts` strips media from runs older than `KEEP_RUNS_DAYS`
+  (14) and prunes `cache/` (21 days).
+- `stage:qa` (`pipeline/qa.ts` + `lib/media.ts`): ffprobe streams/resolution/fps/duration + one ffmpeg pass
+  (blackdetect ≥ 1 s, silencedetect > 2 s at -45 dB, ebur128 loudness + true peak), thumbnail ≤ 2 MB, captions
+  match, missing assets → `qa.json`. Errors stop the run before upload. ~18 s for a full run.
+- `stage:render` masters audio: two-pass `loudnorm` to -14 LUFS / -1.5 dBTP, video stream copied (~4 s/short).
+  Renders before 2026-11-14 are -16.8 LUFS with peaks near 0 dBFS (QA warns).
+- `npm run schedule -- install --time HH:MM [--args "..."] | status | remove` (`pipeline/tools/schedule.ts`):
+  macOS launchd agent `com.autovideochannel.daily` (missed runs start after wake; tested install/remove), Windows
+  Task Scheduler via Register-ScheduledTask -StartWhenAvailable (written, untested — no Windows here). Job PATH =
+  node + ffmpeg + claude dirs found at install. **claude needs USER/LOGNAME in the env to find its login**
+  (otherwise "Not logged in") — the plist sets them. Log: `runs/scheduler.log`.
+
+YouTube upload verified live (2026-11-14): 2026-11-13 run uploaded private (long + thumbnail + 3 shorts) to channel
+"Yash Patel", then `npm run publish` made all 4 public (read back: public + processed). This project is NOT
+private-locked. `npm run check:youtube` checks credentials.
+
+Phase 5:
+- `stage:upload` (`pipeline/upload.ts`): YouTube long + thumbnail + shorts, **private**; Instagram waits.
+  `npm run publish -- --date D` (= `--approve`): publishes IG Reels + sets YouTube to `--yt-privacy` (public).
+  `--dry-run` prints all metadata; `--only youtube|instagram`; results/idempotency in `runs/<date>/upload.json`.
+  `daily` runs it unless `--skip-upload`; platforms without credentials are skipped (exit 0).
+- `lib/youtube.ts`: plain fetch, OAuth refresh, resumable `videos.insert` (resumes via `Content-Range: bytes */N`
+  → 308 Range), `thumbnails.set`, `setPrivacy` (reads status, sends writable fields only). Scopes: `youtube` +
+  `yt-analytics.readonly` (Phase 7/8). `npm run auth:youtube` = loopback OAuth + PKCE, writes `YT_REFRESH_TOKEN`
+  to `.env` via `lib/envfile.ts` (never printed). Unaudited projects → uploads locked private (needs API audit).
+- `lib/instagram.ts`: `IG_GRAPH_HOST=graph.facebook.com` (default; Facebook Login for Business) uploads the file
+  directly (`upload_type=resumable` → rupload.facebook.com, no R2). `graph.instagram.com` (Instagram Login) →
+  `lib/r2.ts` puts the MP4 in R2 and passes a 1-h presigned URL, deleted after publish; IG token auto-refreshed.
+  Polls `status_code` every 20 s (≤ 10 min), `media_publish`, then reads `permalink`.
+- `lib/metadata.ts`: YouTube description = planner text + chapters from real timings (scene `chapter` field, new in
+  the schema; plans without it get none) + AI note + credits (trimmed to 5,000 bytes, `<>` removed), tags ≤ 500
+  chars, category 28, `containsSyntheticMedia` if any AI asset. Shorts: `#Shorts`, link to the long video.
+  Reels caption ≤ 2,200 chars / 30 hashtags.
+- `stage:render` now also writes `out/thumbnail.jpg` (Remotion `Thumbnail` still, 1280x720, background = ffmpeg
+  still of the first hook/intro asset; `--only thumbnail`).
+
+Phase 4 (needs the `claude` CLI logged in; no other keys):
+- `npm run daily -- [--date D] --skip-upload [--from <stage>] [--fresh] [--topic "..."]` runs
+  topic → plan → assets → voice → captions → music → render (each stage = its own process, same scripts as `stage:*`),
+  then records the run in `data/history.json`. Resume a failed run with `--from <stage>`. First real run
+  (2026-11-13, "Earth May Have Made Its Own Oceans"): 38 min on an M-series Mac CPU (plan 6 min, assets 6, voice 2,
+  captions 1, music 1.5, render 22) → 6.5 min long video + 3 shorts (43–48 s).
+- `stage:topic` (`pipeline/topic.ts`, sources in `pipeline/niches.ts`): Google Trends daily RSS (US, IN; only
+  on-niche items survive the keyword filter), NASA RSS, ScienceDaily space RSS, Reddit top-of-day RSS
+  (one multi-sub request — `.json` returns 403 and separate requests hit 429), YouTube `mostPopular` cat. 28 if
+  `YT_API_KEY` is set. Near-duplicates clustered, repeats of history (120 days) dropped, then `claude -p`
+  (`TOPIC_MODEL`, default sonnet, no tools) picks topic + angle; falls back to top score, then an evergreen list.
+  `--topic "..."` sets it manually. Output `topic.json` (chosen + candidates + source errors).
+- `stage:plan` (`pipeline/plan.ts`): prompt = scene-planner skill + SCENE_SCHEMA + CONTENT_RULES + topic + last 10
+  runs (+ `data/insights.md` if present) → `claude -p` (tools: WebSearch, WebFetch, Read; `PLANNER_MODEL`,
+  `PLANNER_EFFORT`) replies with JSON only. zod + `planProblems()` (25–60 scenes, 950–1600 words, shorts 30–60 s
+  estimated, known Kokoro voices, bar3d label lengths, stat params, …) → problems are sent back by resuming the same
+  session (`--attempts`, default 3). Prompt and every reply kept in `runs/<date>/planner/`.
+- `lib/claude.ts` runs `claude -p --output-format json` (prompt on stdin; Windows goes through a shell for
+  claude.cmd). Each call carries ~49k tokens of Claude Code context; one plan ≈ $3.4 at API list price, covered by a
+  Claude subscription login.
 
 Works today (no API keys needed):
 - `npm run render:sample` → placeholders → voice → captions → music → render: `samples/out/long.mp4` (1920x1080)
@@ -132,7 +291,13 @@ Key implementation facts:
 - In Three.js templates never `useMemo` on arrays rebuilt per render (textures were recreated every frame → missing labels).
 - Render warns if a short is outside 30-60 s or the long video outside 6-10 min.
 
+- `onScreenText` emphasis `*word*` works in headlines (also inside quotes/punctuation) and in lower thirds.
+- `render --frames` writes to the normal `out/` files — don't use it on a run whose videos you want to keep.
+
 Known gaps / TODO:
+- Topic: Reddit RSS rate-limits quickly (429) — it is optional; Google Trends rarely has space items.
+- Some stock picks are still loosely related (e.g. recovery divers for "scientists", the VAB for a number) —
+  a semantic image check (CLIP) or stricter planner queries would help.
 - Synthesized music is a simple ambient pad — drop real copyright-safe tracks into `assets/music/<mood>/` (ambient,
   epic, upbeat, mysterious) from YouTube Audio Library / Pixabay Music for better quality; they are picked automatically.
 - `sfx` field is not rendered yet. `three/model` GLTF loading untested (no sample model).

@@ -10,7 +10,7 @@ Produced by the `scene-planner` skill, validated with zod in `pipeline/schema.ts
   "language": "en",
   "long": {
     "title": "string (<= 70 chars, curiosity, no clickbait lies)",
-    "description": "string (2-4 paragraphs + chapters + hashtags)",
+    "description": "string (2-4 paragraphs + hashtags; NO timestamps — chapters are added at upload)",
     "tags": ["string"],
     "thumbnailText": "2-4 words",
     "thumbnailPrompt": "image prompt for thumbnail background"
@@ -23,6 +23,7 @@ Produced by the `scene-planner` skill, validated with zod in `pipeline/schema.ts
       "role": "hook|intro|point|stat|story|outro|cta",
       "narration": "Exact spoken text for this scene (1-4 sentences).",
       "onScreenText": "optional short headline",
+      "chapter": "optional: set on the first scene of each section (YouTube chapter title)",
       "visual": {
         "type": "stock_video|stock_image|ai_image|three|stat|text",
         "query": "for stock_*: search query; for ai_image: stock fallback query",
@@ -78,6 +79,7 @@ If narration text / voice / speed changed after the voice stage, render refuses 
 | `shorts[].hookAudio` / `hookDurationSec`, `extraAudio` / `extraDurationSec` | render (from `audio/voice.json`) | Same, for the short-only hook and outro lines. |
 | `music.src` | render (from `audio/music.json`) | Background track (loops, ducked under narration). |
 | `format` | planner | Format name used (top-N, explainer, ...), for history / variety checks. |
+| `experiment` | planner | One sentence: what this run deliberately tests (from `data/insights.md` "Next experiment"). Stored in history for the learning loop. |
 
 `transition` describes how a scene **enters** (the first scene's value is ignored). Each segment lasts
 `0.25 s lead + speech + 0.45 s tail + the outgoing transition`, so narration never overlaps a transition.

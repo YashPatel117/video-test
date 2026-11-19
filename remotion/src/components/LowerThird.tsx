@@ -82,7 +82,16 @@ export const LowerThird: React.FC<{
             background: `linear-gradient(180deg, ${palette.accent}, ${palette.accent2})`,
           }}
         />
-        {text}
+        {/* "*word*" → accent colour (same convention as Headline). */}
+        {text.split(/(\*[^*]+\*)/).map((part, i) =>
+          /^\*[^*]+\*$/.test(part) ? (
+            <span key={i} style={{color: palette.accent}}>
+              {part.slice(1, -1)}
+            </span>
+          ) : (
+            part
+          ),
+        )}
       </div>
     </div>
   );

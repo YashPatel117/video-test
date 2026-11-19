@@ -22,6 +22,7 @@ __pycache__/
 *.pyc
 .venv/
 py/.venv/
+py/.venv-parler/
 
 # large / downloaded models
 assets/models/*.bin
@@ -41,3 +42,8 @@ cache/
 # live asset test run (only the plan is tracked)
 samples/live/*
 !samples/live/plan.json
+
+# local tool logs
+data/*.out
+data/*.log
+samples/render-progress.json

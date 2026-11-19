@@ -234,11 +234,33 @@ always describes what's done and what's next.
 ## 7. Command cheat sheet
 
 ```bash
+# full daily video from nothing (needs `claude` CLI logged in)
+# a run = one channel + content type + language: runs/<channel>/<date>-<type>-<lang>  (key: main/2026-11-15-history-hi)
+npm run daily -- --type history --lang hi [--topic "manual scenario"] [--skip-upload]   # new run (auto topic without --topic)
+npm run daily -- --run main/2026-11-15-history-hi --from render                         # resume / --only <stage> / --fresh
+npm run stage:topic    -- --run <key> [--force] [--no-llm]
+npm run stage:research -- --run <key> [--force]
+npm run stage:plan     -- --run <key> [--force] [--attempts 3]
+
+# uploads / publishing (docs/UPLOADS.md)
+npm run auth:youtube                              # one-time YouTube login
+npm run check:youtube                             # which channel the credentials point to
+npm run stage:upload -- --run <key> [--dry-run]   # private upload
+npm run publish -- --run <key>                    # after review: make public (+ Instagram Reels)
+
+# automation
+npm run stage:qa -- --run <key>                   # checks the rendered files → qa.json
+npm run schedule -- install --time 07:00          # daily run (macOS launchd / Windows Task Scheduler)
+npm run schedule -- status                        # or: remove
+
+# dashboard
+npm run dashboard                                 # http://localhost:4000 — watch agents, live render, review, history
+
 # whole sample pipelines
 npm run render:sample            # offline placeholders
 npm run render:live              # live NASA/Commons assets
 
-# individual stages (each: --plan <file>  or  --date YYYY-MM-DD for runs/<date>/plan.json)
+# individual stages (each: --run <channel>/<id>, or --plan <file>; --date D works when that day has one run)
 npm run stage:assets  -- --plan samples/live/plan.json [--force] [--strict]
 npm run stage:voice   -- --plan samples/live/plan.json [--force]
 npm run stage:captions -- --plan samples/live/plan.json [--model small.en]

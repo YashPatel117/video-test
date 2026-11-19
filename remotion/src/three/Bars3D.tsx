@@ -10,7 +10,12 @@ const labelTexture = (text: string, color: string, weight = 800) => {
   c.width = 512;
   c.height = 128;
   const g = c.getContext('2d')!;
-  g.font = `${weight} 64px ${FONTS.body}, "Segoe UI", Arial, sans-serif`;
+  // Shrink long labels to fit the canvas so neighbouring bars' labels never overlap.
+  let size = 64;
+  do {
+    g.font = `${weight} ${size}px ${FONTS.body}, "Segoe UI", Arial, sans-serif`;
+    size -= 4;
+  } while (size > 24 && g.measureText(text).width > c.width - 24);
   g.fillStyle = color;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -39,6 +44,8 @@ export const Bars3D: React.FC<{params: Record<string, unknown>; palette: Palette
   const max = Math.max(...values, 1);
   const n = values.length;
   const gap = 1.35;
+  // Label sprites never wider than the bar spacing (canvas is 4:1), so neighbours cannot overlap.
+  const labelW = gap * 0.96;
 
   // Arrays above are rebuilt every frame; key the textures on their content so they are created once.
   const textureKey = JSON.stringify([values, labels, unit, highlight, palette.muted, palette.accent, palette.text]);
@@ -84,10 +91,10 @@ export const Bars3D: React.FC<{params: Record<string, unknown>; palette: Palette
                 metalness={0.3}
               />
             </mesh>
-            <sprite position={[0, h + 0.45, 0]} scale={[2, 0.5, 1]}>
+            <sprite position={[0, h + 0.45, 0]} scale={[labelW, labelW / 4, 1]}>
               <spriteMaterial map={textures[i].value} transparent opacity={grow} depthWrite={false} />
             </sprite>
-            <sprite position={[0, -0.35, 0.6]} scale={[2, 0.5, 1]}>
+            <sprite position={[0, -0.35, 0.6]} scale={[labelW, labelW / 4, 1]}>
               <spriteMaterial map={textures[i].label} transparent depthWrite={false} />
             </sprite>
           </group>

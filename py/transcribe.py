@@ -6,7 +6,8 @@ Usage:
     python py/transcribe.py <jobs.json> <result.json>
 
 jobs.json:
-    {"model": "base.en", "items": [{"key": "s1", "wav": "D:/.../s1.wav", "text": "script text"}]}
+    {"model": "base.en", "language": "en", "items": [{"key": "s1", "wav": "D:/.../s1.wav", "text": "script text"}]}
+    language "hi" → multilingual model (default "small") + Devanagari consonant-skeleton matching
 
 result.json:
     {"items": [{"key": "s1", "match": 0.97, "heard": "whisper transcript",
@@ -27,7 +28,23 @@ def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
+LANG = "en"  # set from the job file; "hi" switches to Devanagari matching
+
+# Devanagari vowel signs, nukta, anusvara/chandrabindu/visarga, virama: dropped for matching, because Whisper and
+# the script often disagree on them (दीवारें vs दिवारे, हज़ार vs हाजार) while the consonant skeleton agrees.
+_DEVA_MARKS = re.compile(r"[\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962\u0963]")
+_DEVA_VOWEL_LETTERS = {"\u0906": "\u0905", "\u0908": "\u0907", "\u090A": "\u0909", "\u0910": "\u090F", "\u0914": "\u0913"}
+
+
+def _spell_hi(tok: str) -> str:
+    tok = re.sub(r"[^\u0900-\u097F0-9]", "", tok)
+    tok = _DEVA_MARKS.sub("", tok)
+    return "".join(_DEVA_VOWEL_LETTERS.get(c, c) for c in tok)
+
+
 def _spell(tok: str) -> str:
+    if LANG == "hi":
+        return _spell_hi(tok)
     tok = tok.lower().replace("’", "'")
     tok = re.sub(r"[^a-z0-9']", "", tok).strip("'")
     # British -> American so "metres" matches Whisper's "meters".
@@ -44,6 +61,11 @@ def spoken(word: str) -> list[str]:
     for part in re.split(r"[-–—/\s]+", word):
         digits = re.sub(r"[,$%]", "", part)
         m = re.fullmatch(r"(\d+(?:\.\d+)?)(st|nd|rd|th|s)?[.,!?;:]*", digits)
+        if m and LANG != "en":
+            # Hindi scripts spell numbers in words; Whisper often writes digits. Keep the digits as one token
+            # (no match → the aligner interpolates its timing between neighbours).
+            out.append(m.group(1))
+            continue
         if m:
             n = float(m.group(1)) if "." in m.group(1) else int(m.group(1))
             if isinstance(n, int) and 1100 <= n <= 2099 and len(m.group(1)) == 4:
@@ -175,7 +197,9 @@ def main() -> int:
 
     from faster_whisper import WhisperModel
 
-    model_name = jobs.get("model", "base.en")
+    global LANG
+    LANG = jobs.get("language", "en")
+    model_name = jobs.get("model", "base.en" if LANG == "en" else "small")
     t0 = time.time()
     log(f"loading faster-whisper {model_name} (first run downloads the model)...")
     model = WhisperModel(model_name, device="cpu", compute_type="int8")
@@ -185,7 +209,7 @@ def main() -> int:
     for n, item in enumerate(jobs["items"], 1):
         started = time.time()
         audio, duration_ms = load_16k(item["wav"])
-        segments, _ = model.transcribe(audio, language="en", word_timestamps=True, beam_size=5, vad_filter=False, condition_on_previous_text=False)
+        segments, _ = model.transcribe(audio, language=LANG, word_timestamps=True, beam_size=5, vad_filter=False, condition_on_previous_text=False)
         heard = []
         for seg in segments:
             for w in seg.words or []:

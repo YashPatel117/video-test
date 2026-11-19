@@ -9,27 +9,36 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {Plan} from '../schema';
+import type {PACES} from '../schema';
 import {createLogger, loadCaptions, loadPlan, parseArgs, resolvePlanPath} from './cli';
 
-export type NarrationItem = {key: string; text: string};
+export type NarrationItem = {key: string; text: string; pace: Pace};
+type Pace = (typeof PACES)[number];
 
-/** Every spoken line: scenes, plus each short's hook and optional outro. */
+/** Every spoken line: scenes, plus each short's hook (fast, punchy) and optional outro. */
 export function narrationItems(plan: Plan): NarrationItem[] {
-  const items: NarrationItem[] = plan.scenes.map((s) => ({key: s.id, text: s.narration}));
+  const items: NarrationItem[] = plan.scenes.map((s) => ({key: s.id, text: s.narration, pace: s.pace ?? 'normal'}));
   for (const sh of plan.shorts) {
-    items.push({key: `${sh.id}:hook`, text: sh.hook});
-    if (sh.extraNarration) items.push({key: `${sh.id}:extra`, text: sh.extraNarration});
+    items.push({key: `${sh.id}:hook`, text: sh.hook, pace: 'normal'});
+    if (sh.extraNarration) items.push({key: `${sh.id}:extra`, text: sh.extraNarration, pace: 'normal'});
   }
   return items;
 }
 
 export const fileSafe = (key: string) => key.replace(/[^a-zA-Z0-9_-]/g, '__');
 
-export const voiceHash = (text: string, voiceId: string, speed: number) =>
-  crypto.createHash('sha1').update(`${voiceId}|${speed}|${text}`).digest('hex').slice(0, 12);
+/** Identity of a narration line's audio: text + voice + speed (+ pace / language when not the defaults). */
+export const voiceHash = (text: string, voiceId: string, speed: number, pace: Pace = 'normal') =>
+  crypto
+    .createHash('sha1')
+    .update(`${voiceId}|${speed}|${pace === 'normal' ? '' : `${pace}|`}${text}`)
+    .digest('hex')
+    .slice(0, 12);
 
 export type VoiceManifest = {
-  engine: 'kokoro';
+  engine: 'kokoro' | 'parler';
+  /** Delivery tuning version (e.g. "hi-v2"); a different value re-synthesizes. */
+  tuning?: string;
   voiceId: string;
   speed: number;
   items: Record<string, {file: string; durationSec: number; hash: string}>;
@@ -61,7 +70,8 @@ export const musicManifestPath = (runDir: string) => path.join(runDir, 'audio', 
 export const captionsPath = (runDir: string) => path.join(runDir, 'captions.json');
 
 export function readJson<T>(file: string): T | undefined {
-  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as T) : undefined;
+  // A leading BOM (Notepad / PowerShell add one) is not valid JSON — drop it.
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) as T) : undefined;
 }
 
 /** Common stage boilerplate: args, plan, run dir, logger. */
@@ -84,17 +94,17 @@ export function applyStageOutputs(plan: Plan, runDir: string, warn: (m: string) 
   const voice = readJson<VoiceManifest>(voiceManifestPath(runDir));
   if (voice) {
     const stale: string[] = [];
-    const get = (key: string, text: string) => {
+    const get = (key: string, text: string, pace: Pace = 'normal') => {
       const v = voice.items[key];
       if (!v) {
         warn(`voice: no audio for "${key}" (estimated timing used)`);
         return undefined;
       }
-      if (v.hash !== voiceHash(text, voice.voiceId, voice.speed)) stale.push(key);
+      if (v.hash !== voiceHash(text, voice.voiceId, voice.speed, pace)) stale.push(key);
       return v;
     };
     for (const s of out.scenes) {
-      const v = get(s.id, s.narration);
+      const v = get(s.id, s.narration, s.pace ?? 'normal');
       if (v) Object.assign(s, {audio: v.file, durationSec: v.durationSec});
     }
     for (const sh of out.shorts) {
