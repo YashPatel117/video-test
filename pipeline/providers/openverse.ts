@@ -7,7 +7,7 @@
  * Note (2026-11-15): the API answered HTTP 504 during development — this provider is skipped when it fails.
  */
 import {cachedSearch} from '../lib/cache';
-import {getJson} from '../lib/http';
+import {HttpError, getJson} from '../lib/http';
 import type {Candidate, MediaKind, Orientation, StockProvider} from './types';
 
 type OvImage = {
@@ -45,7 +45,8 @@ export const openverse: StockProvider = {
     try {
       res = await cachedSearch(`openverse|${orientation}|${query.toLowerCase()}`, async () => (await getJson<{results: OvImage[]}>(`https://api.openverse.org/v1/images/?${params}`, {}, 1, 12_000)).data);
     } catch (e) {
-      failures++;
+      // 429 = the day's anonymous searches (10) are used up: no point in asking again in this run.
+      failures += e instanceof HttpError && e.status === 429 ? 2 : 1;
       throw e;
     }
     const {data, cached} = res;

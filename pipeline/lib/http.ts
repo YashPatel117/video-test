@@ -19,7 +19,10 @@ export class HttpError extends Error {
 /** Never print API keys that travel in query strings. */
 export const redact = (url: string) => url.replace(/([?&]key=)[^&]+/i, '$1***');
 
-/** GET JSON with timeout + retries on 429 / 5xx / network errors. */
+/** Longest wait a server may ask of a search. Openverse once said "retry in 23.5 hours", which froze every run. */
+export const MAX_RETRY_AFTER_SEC = 120;
+
+/** GET JSON with timeout + retries on 429 / 5xx / network errors. Asked to wait longer than that, it gives up at once. */
 export async function getJson<T>(url: string, headers: Record<string, string> = {}, tries = 4, timeoutMs = 30_000): Promise<{data: T; headers: Headers}> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= tries; attempt++) {
@@ -30,14 +33,15 @@ export async function getJson<T>(url: string, headers: Record<string, string> = 
       if (res.status === 429 || res.status >= 500) {
         lastErr = new HttpError(res.status, url, body);
         const retryAfter = Number(res.headers.get('retry-after'));
-        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * attempt);
+        if (retryAfter > MAX_RETRY_AFTER_SEC) break;
+        if (attempt < tries) await sleep(retryAfter > 0 ? retryAfter * 1000 : 1500 * attempt);
         continue;
       }
       throw new HttpError(res.status, url, body);
     } catch (e) {
       if (e instanceof HttpError && e.status < 500 && e.status !== 429) throw e;
       lastErr = e;
-      await sleep(1500 * attempt);
+      if (attempt < tries) await sleep(1500 * attempt);
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
