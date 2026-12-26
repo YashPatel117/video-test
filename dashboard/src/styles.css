@@ -55,6 +55,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 32px max(4vw, 16px) 80px; }
 .progress i { display: block; height: 4px; margin-top: -4px; background: var(--ink); transition: width .4s; }
 .progress span { display: block; margin-top: 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg small { display: block; color: inherit; opacity: .7; font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .seg button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 /* the steps of one video */

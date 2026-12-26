@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {act, kind, readLocal, usePoll, useRunState, writeLocal, type QueueInfo, type RunSummary, type SystemInfo} from './api';
+import {act, kind, readLocal, usePoll, useRunState, writeLocal, type QueueInfo, type RunSummary, type Stats, type SystemInfo} from './api';
 import {Library} from './Library';
 import {NewVideo} from './NewVideo';
 import {Now} from './Now';
@@ -17,7 +17,7 @@ const App: React.FC = () => {
   const sys = usePoll<SystemInfo>('/api/system', 8_000);
   const queue = usePoll<QueueInfo>('/api/queue', 3_000);
   const [channel, setChannel] = useState<string | undefined>(readLocal('channel'));
-  const runs = usePoll<{runs: RunSummary[]}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 15_000);
+  const runs = usePoll<{runs: RunSummary[]; stats: Stats}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 15_000);
   const [run, setRun] = useState<string>();
   const [tab, setTab] = useState<Tab>('now');
   const [toast, setToast] = useState<string>();
@@ -92,7 +92,7 @@ const App: React.FC = () => {
                 ))}
               </select>
             )}
-            {s ? <Now s={s} onAction={onAction} /> : <p className="muted">{runs && !runs.runs.length ? 'No videos yet. Press “New video” to make the first one.' : 'Loading…'}</p>}
+            {s ? <Now s={s} stats={runs?.stats} onAction={onAction} /> : <p className="muted">{runs && !runs.runs.length ? 'No videos yet. Press “New video” to make the first one.' : 'Loading…'}</p>}
           </>
         )}
         {tab === 'queue' && <Queue q={queue} ch={ch} onAction={onAction} onOpen={open} onNew={() => setAdding(true)} />}

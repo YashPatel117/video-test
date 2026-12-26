@@ -1,7 +1,7 @@
 import {Player, type PlayerRef} from '@remotion/player';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {LongVideo, Short} from '../../remotion/src/compositions';
-import {media, type RunState} from './api';
+import {media, type RunState, type Stats} from './api';
 
 type PlayerData = {plan: unknown; captions: unknown; brandName: string; fps: number; durations: {long: number; shorts: Record<string, number>}};
 
@@ -10,7 +10,7 @@ type PlayerData = {plan: unknown; captions: unknown; brandName: string; fps: num
  * renderer is rendering, and (in "follow" mode) jumps to the frame Chrome headless just rendered.
  * Off-render it can play the composition freely or the final MP4.
  */
-export const Preview: React.FC<{s: RunState}> = ({s}) => {
+export const Preview: React.FC<{s: RunState; stats?: Stats}> = ({s, stats}) => {
   const [data, setData] = useState<PlayerData>();
   const [err, setErr] = useState<string>();
   const [target, setTarget] = useState<string>('long');
@@ -61,6 +61,12 @@ export const Preview: React.FC<{s: RunState}> = ({s}) => {
   const shorts = s.plan?.shorts.map((x) => x.id) ?? [];
   const title = isShort ? s.plan?.shorts.find((x) => x.id === target)?.title : undefined;
   const link = s.upload?.youtube?.[target];
+  /** This one video's views, once it is public. */
+  const views = (t: string) => {
+    const v = s.upload?.youtube?.[t];
+    const n = v?.privacy === 'public' ? stats?.[v.videoId]?.views : undefined;
+    return n === undefined ? undefined : `${n.toLocaleString()} ${n === 1 ? 'view' : 'views'}`;
+  };
 
   return (
     <section className="preview">
@@ -105,6 +111,7 @@ export const Preview: React.FC<{s: RunState}> = ({s}) => {
           {['long', ...shorts].map((t, i) => (
             <button key={t} className={target === t ? 'on' : ''} onClick={() => setTarget(t)}>
               {i ? `Short ${i}` : 'Long video'}
+              {views(t) && <small>{views(t)}</small>}
             </button>
           ))}
         </div>

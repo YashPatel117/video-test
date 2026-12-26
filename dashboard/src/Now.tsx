@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {STEP, kind, type RunState} from './api';
+import {STEP, kind, type RunState, type Stats} from './api';
 import {Preview} from './Preview';
 import {Steps} from './Steps';
 
@@ -42,7 +42,7 @@ function headline(s: RunState): string {
 }
 
 /** One video: what it is, how far it is, and what you can do with it. */
-export const Now: React.FC<{s: RunState; onAction: (b: Record<string, unknown>) => void}> = ({s, onAction}) => {
+export const Now: React.FC<{s: RunState; stats?: Stats; onAction: (b: Record<string, unknown>) => void}> = ({s, stats, onAction}) => {
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => {
     // Braces matter: newer Chrome returns a promise from scrollTo, which React would take for a clean-up function.
@@ -63,7 +63,7 @@ export const Now: React.FC<{s: RunState; onAction: (b: Record<string, unknown>) 
         </div>
       </header>
       <div className="split">
-        <Preview key={s.key} s={s} />
+        <Preview key={s.key} s={s} stats={stats} />
         <Steps key={`steps-${s.key}`} s={s} onAction={onAction} />
       </div>
       <details>
