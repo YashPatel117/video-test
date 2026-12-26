@@ -15,6 +15,7 @@
 import {spawn, type ChildProcess} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {keepAwake} from './lib/awake';
 import {ROOT, createLogger, parseArgs, todayLocal} from './lib/cli';
 import {RUNNER_LOCK, MAX_FAIL_STREAK, decide, editQueue, mixRound, newItem, parseMix, queueRunner, readQueue, removeItem, resumeStage, retryItems, runDirOfKey, statusOfRun, waitingForReview, type Queue, type QueueItem} from './lib/queue';
 import {lockFile, runLock} from './lib/lanes';
@@ -47,6 +48,7 @@ function show(q: Queue) {
 
 async function work() {
   if (!lockFile(RUNNER_LOCK, 'queue')) throw new Error(`the queue is already running (pid ${queueRunner()?.pid ?? '?'})`);
+  keepAwake();
   const log = createLogger(path.join(RUNS_DIR, 'queue.log'));
   const children = new Map<string, ChildProcess>();
   editQueue((q) => {

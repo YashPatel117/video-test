@@ -31,6 +31,7 @@
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {keepAwake} from './lib/awake';
 import {pruneCache} from './lib/cache';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun, todayLocal} from './lib/cli';
 import {printChecks, quickChecks} from './lib/doctor';
@@ -190,6 +191,7 @@ async function main() {
   const key = runKey(meta);
   const log = createLogger(path.join(runDir, 'log.txt'));
   lockRun(key);
+  keepAwake();
   if (created) log.info(`daily: new run ${key} (${meta.contentType}, ${meta.lang}, topic ${meta.topicMode}${meta.topicInput ? `: "${meta.topicInput}"` : ''})`);
 
   const only = typeof args.only === 'string' ? (args.only as Stage) : undefined;

@@ -120,6 +120,8 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   or idea. Society has one news search per area. The planner's side is "Be versatile" in the scene-planner skill.
 - Topics of unfinished / failed runs of the last 14 days count as taken (`unfinishedRuns` in `lib/history.ts`).
 - Limits: 2 new videos a day, pause at 4 waiting for approval or < 5 GB disk, stop after 2 failures in a row.
+- `daily` and the queue keep a Mac awake (`lib/awake.ts`, caffeinate): on battery it idle-slept and froze every stage (gaps in all logs at
+  once = sleep; check `pmset -g log`). A closed lid still sleeps; Windows relies on its power setting (docs/WINDOWS.md).
 - YouTube allows 100 `videos.insert` a day by default (own bucket, docs checked 2026-12-26); a run uses 4.
 
 **Self-defence layer (2026-11-15) — how runs survive without a human.**
