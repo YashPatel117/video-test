@@ -11,6 +11,7 @@
  * - GET  /api/run/:ch/:id          aggregated live state of one run
  * - GET  /api/run/:ch/:id/player   plan + captions + durations for the in-browser Remotion Player
  * - GET  /api/events?run=ch/id     Server-Sent Events: state on every file change in the run folder
+ * - GET  /api/queue               the continuous-run list; changed with the queue-* actions
  * - GET  /api/system               schedule, disk, credentials (configured yes/no — never values)
  * - POST /api/action               {run, action: new|resume|stage|stop|upload|publish, stage?, fresh?, skipUpload?, autoPublish?,
  *                                   channel?, type?, lang?, topic?}   ("new" creates the run and returns its key)
@@ -29,7 +30,9 @@ import {ROOT, loadPlan, todayLocal} from '../pipeline/lib/cli';
 import {env, reloadEnv} from '../pipeline/lib/env';
 import {readHistory} from '../pipeline/lib/history';
 import {assetsManifestPath, loadForRender, readJson, voiceManifestPath, type AssetsManifest, type MusicManifest, type VoiceManifest} from '../pipeline/lib/run';
-import {killTree} from '../pipeline/lib/proc';
+import {activeRuns, runLock} from '../pipeline/lib/lanes';
+import {stopRun} from '../pipeline/lib/proc';
+import {editQueue, newItem, parseMix, queueRunner, readQueue, removeItem, retryItems, statusOfRun, waitingForReview} from '../pipeline/lib/queue';
 import {CONTENT_TYPES, LANGS, channel, channels, createRun, listRuns, readRunMeta, runDirOf, runKey, type ContentType, type Lang} from '../pipeline/lib/runs';
 import {STAGES, readStatus, renderProgressPath, type RenderProgress, type RunStatus, type StageName} from '../pipeline/lib/status';
 import {accessToken, canComment, resetYoutubeToken, youtubeConfigured} from '../pipeline/lib/youtube';
@@ -106,17 +109,6 @@ const tail = (file: string, n: number): string[] => {
   return buf.toString('utf8').split(/\r?\n/).filter(Boolean).slice(-n);
 };
 
-const lockInfo = (): {pid: number; run: string; startedAt: string} | undefined => {
-  const l = readJson<{pid: number; run: string; startedAt: string}>(path.join(RUNS, '.daily.lock'));
-  if (!l) return undefined;
-  try {
-    process.kill(l.pid, 0);
-    return l;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Stage done-ness from output files (for runs without status.json, e.g. older ones). */
 function inferredDone(dir: string, upload?: {youtube?: Record<string, unknown>}): Partial<Record<StageName, boolean>> {
   return {
@@ -166,8 +158,8 @@ function runState(key: string) {
     path.join(dir, 'upload.json'),
   );
   const done = inferredDone(dir, upload);
-  const lock = lockInfo();
-  const live = Boolean(lock && lock.run === key);
+  const lock = runLock(key);
+  const live = Boolean(lock);
   for (const st of STAGES) {
     const s = status.stages[st];
     if (!s || (s.state === 'pending' && !live)) status.stages[st] = {...s, state: done[st] ? 'done' : 'pending'};
@@ -433,10 +425,78 @@ type ActionBody = {
   type?: string;
   lang?: string;
   topic?: string;
+  id?: string;
+  mix?: string;
+  now?: boolean;
+  perDay?: number;
 };
 
+/** The continuous-run list (pipeline/queue.ts does the work; the dashboard only edits the list and starts it). */
+function queueState() {
+  const q = readQueue();
+  const runner = queueRunner();
+  return {
+    ...q,
+    runner: runner ?? null,
+    waitingReview: waitingForReview(q),
+    items: q.items.map((i) => {
+      const st = i.state === 'running' && i.run ? statusOfRun(i.run) : undefined;
+      return {...i, stage: st?.current, waiting: st?.waiting};
+    }),
+    active: activeRuns().map((r) => r.run),
+  };
+}
+
+function queueAction(body: ActionBody): {ok: boolean; message: string} {
+  const done = (message: string) => ({ok: true, message});
+  const no = (message: string) => ({ok: false, message});
+  try {
+    switch (body.action) {
+      case 'queue-add': {
+        const item = newItem({type: body.type as ContentType, lang: body.lang as Lang, channel: body.channel, topic: body.topic, skipUpload: body.skipUpload, autoPublish: body.autoPublish});
+        editQueue((q) => void q.items.push(item));
+        return done(`added to the queue${queueRunner() ? '' : ' — press start in the Queue tab'}`);
+      }
+      case 'queue-mix': {
+        const mix = parseMix(body.mix ?? '');
+        editQueue((q) => void Object.assign(q, {mix, mixSkipUpload: undefined}));
+        return done(mix.length ? 'repeating mix saved' : 'repeating mix is off');
+      }
+      case 'queue-set': {
+        const n = Number(body.perDay);
+        if (!Number.isInteger(n) || n < 1 || n > 24) return no('videos per day must be from 1 to 24');
+        editQueue((q) => void (q.settings.perDay = n));
+        return done(`up to ${n} new video(s) a day`);
+      }
+      case 'queue-start': {
+        if (queueRunner()) return no('the queue is already running');
+        const out = fs.openSync(path.join(ROOT, 'data', 'queue.out'), 'a');
+        const child = spawn(process.execPath, [TSX_CLI, 'pipeline/queue.ts', 'start'], {cwd: ROOT, detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env});
+        fs.closeSync(out);
+        child.unref();
+        return done('queue started');
+      }
+      case 'queue-stop':
+        if (!queueRunner()) return no('the queue is not running');
+        editQueue((q) => void (q.stop = body.now ? 'now' : 'finish'));
+        return done(body.now ? 'stopping the queue and its videos…' : 'the queue stops when the current videos are finished');
+      case 'queue-retry':
+        return editQueue((q) => retryItems(q, body.id)) ? done('back in the queue') : no('nothing to retry');
+      case 'queue-remove':
+        return body.id && editQueue((q) => removeItem(q, body.id!)) ? done('removed from the list') : no('not on the list, or running');
+      case 'queue-clear':
+        editQueue((q) => void (q.items = q.items.filter((i) => i.state !== 'done')));
+        return done('finished videos cleared from the list');
+      default:
+        return no('unknown queue action');
+    }
+  } catch (e) {
+    return no((e as Error).message);
+  }
+}
+
 function action(body: ActionBody): {ok: boolean; message: string; run?: string} {
-  const lock = lockInfo();
+  if (body.action?.startsWith('queue-')) return queueAction(body);
   const stage = body.stage as StageName | undefined;
   if (stage && !STAGES.includes(stage)) return {ok: false, message: 'bad stage'};
   if (body.action === 'comments' || body.action === 'reconnect') {
@@ -468,7 +528,6 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
     };
   }
   if (body.action === 'new') {
-    if (lock) return {ok: false, message: `a run is already in progress (${lock.run}, pid ${lock.pid})`};
     const type = body.type as ContentType;
     const lang = body.lang as Lang;
     if (!CONTENT_TYPES.includes(type) || !LANGS.includes(lang)) return {ok: false, message: 'bad content type / language'};
@@ -485,10 +544,11 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
   const key = body.run ?? '';
   const dir = runDirFromKey(key);
   if (!dir || !exists(dir)) return {ok: false, message: 'unknown run'};
+  const lock = runLock(key);
   switch (body.action) {
     case 'resume':
     case 'stage': {
-      if (lock) return {ok: false, message: `a run is already in progress (${lock.run}, pid ${lock.pid})`};
+      if (lock) return {ok: false, message: `this run is already being worked on (pid ${lock.pid})`};
       const args: string[] = [];
       if (body.action === 'resume' && stage) args.push('--from', stage);
       if (body.action === 'stage' && stage) args.push('--only', stage);
@@ -499,21 +559,14 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
     }
     case 'upload':
     case 'publish': {
-      if (lock && lock.run === key) return {ok: false, message: 'wait for this run to finish'};
+      if (lock) return {ok: false, message: 'wait for this run to finish'};
       if (jobs.has(key)) return {ok: false, message: `already ${jobs.get(key)!.action === 'publish' ? 'publishing' : 'uploading'}…`};
       const pid = launch(key, 'pipeline/upload.ts', body.action === 'publish' ? ['--approve'] : [], body.action);
       return {ok: true, message: body.action === 'publish' ? `publishing (pid ${pid})…` : `uploading to YouTube as private (pid ${pid})…`};
     }
     case 'stop': {
-      if (!lock) return {ok: false, message: 'nothing is running'};
-      // daily handles SIGTERM itself (kills its stage tree, marks the stage stopped); the tree kill
-      // afterwards catches anything left, e.g. a daily started before this handler existed.
-      try {
-        process.kill(lock.pid, 'SIGTERM');
-      } catch {
-        // already gone
-      }
-      setTimeout(() => void killTree(lock.pid, 2000), 6000);
+      if (!lock) return {ok: false, message: 'this run is not running'};
+      stopRun(lock.pid);
       return {ok: true, message: `stopping run (pid ${lock.pid})…`};
     }
     default:
@@ -635,6 +688,7 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, {runs, stats});
     }
+    if (p === '/api/queue') return json(res, 200, queueState());
     if (p === '/api/system') return json(res, 200, system());
     let m = /^\/api\/run\/([^/]+\/[^/]+)$/.exec(p);
     if (m) return json(res, 200, runState(m[1]));

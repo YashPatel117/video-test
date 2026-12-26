@@ -185,10 +185,7 @@ async function main() {
     log.info(`topic: gathering ${meta.contentType} candidates (${meta.lang})`);
     const raw = [...(await gatherFeeds(cfg, log.info, base.errors)), ...(await gatherYouTube(cfg, log.info, base.errors))];
     for (const e of base.errors) log.warn(`topic source failed: ${e}`);
-    const fresh = cluster(raw).filter((c) => {
-      const rep = findRepeat(c.title, 120, 0.6, meta.contentType);
-      return !rep || rep.runId === meta.id;
-    });
+    const fresh = cluster(raw).filter((c) => !findRepeat(c.title, 120, 0.6, meta.contentType, meta.id));
     const top = fresh.slice(0, 30);
     base.candidates = top;
     log.info(`topic: ${raw.length} on-niche items → ${fresh.length} distinct new stories`);
@@ -197,14 +194,14 @@ async function main() {
     result = top.length
       ? {...base, topic: top[0].title, angle: '', why: `highest score (${top[0].score})`, pickedBy: 'score', source: top[0]}
       : (() => {
-          const idea = cfg.evergreen.find((t) => !findRepeat(t, 365, 0.6, meta.contentType)) ?? cfg.evergreen[0];
+          const idea = cfg.evergreen.find((t) => !findRepeat(t, 365, 0.6, meta.contentType, meta.id)) ?? cfg.evergreen[0];
           log.warn('topic: no usable candidates; using an evergreen idea');
           return {...base, topic: idea, angle: '', why: 'no fresh candidates', pickedBy: 'evergreen' as const};
         })();
   }
 
-  const rep = findRepeat(`${result.topic} ${result.angle}`, 120, 0.6, meta.contentType);
-  if (rep && rep.runId !== meta.id) log.warn(`topic: similar to ${rep.date} "${rep.title}"`);
+  const rep = findRepeat(`${result.topic} ${result.angle}`, 120, 0.6, meta.contentType, meta.id);
+  if (rep) log.warn(`topic: similar to ${rep.date} "${rep.title}"`);
 
   fs.mkdirSync(runDir, {recursive: true});
   fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n');

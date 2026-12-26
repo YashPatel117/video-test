@@ -4,7 +4,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {listRuns, runDirOf} from './runs';
+import {runLock} from './lanes';
+import {listRuns, runDirOf, runKey} from './runs';
 
 const HEAVY_KEEP = new Set(['assets.json']);
 
@@ -20,7 +21,7 @@ export function pruneRuns(days: number, today: string): number {
   const cutoff = new Date(new Date(`${today}T00:00:00`).getTime() - days * 86_400_000).toLocaleDateString('en-CA');
   let freed = 0;
   for (const r of listRuns()) {
-    if (r.date >= cutoff) continue;
+    if (r.date >= cutoff || runLock(runKey(r))) continue;
     const run = runDirOf(r.channel, r.id);
     const targets = [path.join(run, '.render-public'), path.join(run, 'out', 'preview')];
     const out = path.join(run, 'out');

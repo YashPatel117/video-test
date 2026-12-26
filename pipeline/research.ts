@@ -118,6 +118,11 @@ async function main() {
   const topicFile = path.join(runDir, 'topic.json');
   if (!fs.existsSync(topicFile)) throw new Error(`No topic yet. Run: npm run stage:topic -- --run ${key}`);
   const topic = JSON.parse(fs.readFileSync(topicFile, 'utf8')) as TopicFile;
+  // A resumed run may hold an old list: drop stories that another run has taken since.
+  if (choosing(topic)) {
+    const open = topic.candidates.filter((c) => !findRepeat(c.title, 120, 0.6, meta.contentType, meta.id));
+    if (open.length > 1) topic.candidates = open;
+  }
 
   log.info(`research: "${topic.topic}" (${meta.contentType}, ${meta.lang}) → claude -p with web search`);
   const opts = {tools: ['WebSearch', 'WebFetch'], model: env('RESEARCH_MODEL') ?? 'sonnet', timeoutMs: 20 * 60_000};
@@ -148,8 +153,8 @@ async function main() {
     Object.assign(topic, {topic: r.topic, angle: r.angle, why: r.pick?.why ?? '', pickedBy: 'claude', source: c});
     writeJsonAtomic(topicFile, topic);
     log.info(`research: chose "${r.topic}"${c ? ` (from ${c.source})` : ''}`);
-    const rep = findRepeat(`${r.topic} ${r.angle}`, 120, 0.6, meta.contentType);
-    if (rep && rep.runId !== meta.id) log.warn(`research: similar to ${rep.date} "${rep.title}"`);
+    const rep = findRepeat(`${r.topic} ${r.angle}`, 120, 0.6, meta.contentType, meta.id);
+    if (rep) log.warn(`research: similar to ${rep.date} "${rep.title}"`);
   }
   log.info(`research: ${usageText(res.usage)}, ${res.turns ?? '?'} turns`);
   fs.writeFileSync(out, JSON.stringify(r, null, 2) + '\n');

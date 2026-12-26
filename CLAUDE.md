@@ -109,6 +109,16 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
 - Content type `society` (ideas behind pop culture; `docs/styles/society.md`). News + society accept freely licensed photos of public
   figures and small press photos (≥ 560 px); images under 800 px, or tall ones in 16:9, are drawn as a framed print.
 
+**Continuous runs (2026-12-26).** `npm run queue` (`pipeline/queue.ts`, list + decisions in `lib/queue.ts`, state in
+`runs/.queue.json`) or the dashboard's Queue tab: add videos or a repeating mix, start, stop. It only starts `daily` runs (≤ 3 at once).
+- Sharing the machine is done inside `daily`, stage by stage (`lib/lanes.ts`), so manual runs may overlap too: `web` ×2, `images` ×1
+  (Wikimedia limits), `heavy` ×1 (voice → qa of one video run through), `learn` ×1, `pick-<type>` ×1 (auto topic + research, so two
+  runs cannot choose the same story). Oldest run first. A run waiting out a Claude limit gives its place back.
+- Locks are files naming a pid (`runs/.lanes`, `runs/.locks/<run>`); dead pids are free. Shared JSON is changed under `exclusively()`.
+- Topics of unfinished / failed runs of the last 14 days count as taken (`unfinishedRuns` in `lib/history.ts`).
+- Limits: 2 new videos a day, pause at 4 waiting for approval or < 5 GB disk, stop after 2 failures in a row.
+- YouTube allows 100 `videos.insert` a day by default (own bucket, docs checked 2026-12-26); a run uses 4.
+
 **Self-defence layer (2026-11-15) — how runs survive without a human.**
 - `npm run doctor [-- --fix | --quick | --no-claude]` (`pipeline/lib/doctor.ts`): tools, disk, venvs, package imports,
   voice test, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
@@ -205,8 +215,8 @@ Phase 7 (dashboard) — "The Content Factory" (`npm run dashboard` → http://lo
   few GB, so keep an eye on it (swap lives on the same disk).
 
 Phase 6:
-- `daily` order: topic → plan → assets → voice → captions → music → render → **qa** → upload. Lock file
-  `runs/.daily.lock` (pid) prevents overlapping runs; history is recorded right after render; on failure / success a
+- `daily` order: topic → plan → assets → voice → captions → music → render → **qa** → upload. A lock
+  per run stops two processes working on the same one (overlap: `lib/lanes.ts`); history is recorded right after render; on failure / success a
   notification (`lib/notify.ts`: macOS osascript, Windows PowerShell toast, Linux notify-send, plus `NOTIFY_URL`
   ntfy.sh or Discord webhook); housekeeping `lib/retention.ts` strips media from runs older than `KEEP_RUNS_DAYS`
   (14) and prunes `cache/` (21 days).

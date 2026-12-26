@@ -5,6 +5,17 @@
  */
 import {spawnSync} from 'node:child_process';
 
+/** Stops a `daily` process: it cleans up after itself on unix; Windows has no such signal, so take the tree down. */
+export function stopRun(pid: number) {
+  if (process.platform === 'win32') return void killTree(pid);
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    // already gone
+  }
+  setTimeout(() => void killTree(pid, 2000), 6000);
+}
+
 export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);

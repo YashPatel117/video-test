@@ -177,13 +177,16 @@ Start the dashboard each time you want to work: open PowerShell →
 cd C:\Projects\video-test
 npm run dashboard
 ```
-- **+ new run** → content type (space / history / news), language (English / हिन्दी),
+- **+ new run** → content type (space / history / news / society), language (English / हिन्दी),
   topic auto or manual, *skip upload*, *publish automatically when QA passes*.
 - **Review** tab → **⬆ upload to YouTube (private)** / **✓ approve & publish**.
 - **💬 reply to comments** → replies to all unanswered comments (History tab shows what was posted / skipped).
 - Click any robot to see its work; *retry this stage* / *run from here* fix a failed stage.
 
-There is no automatic schedule (runs are started by hand). Keep only ONE machine doing runs for the channel.
+- **Queue** tab → videos one after another: add them with **+ new run → add to queue**, or save a repeating mix such as
+  `society:hi:2,history:hi:1`, then **▶ start queue**. Keep the PC awake (Settings → System → Power → sleep: Never).
+
+There is no automatic schedule (you start runs or the queue). Keep only ONE machine doing runs for the channel.
 
 **On your phone (same Wi-Fi):** add `DASHBOARD_LAN=1` to `.env` and restart the dashboard. It prints
 `phone (same Wi-Fi) → http://192.168.x.x:4000/?key=…` — open that link on the phone once (a cookie remembers it;
@@ -213,6 +216,7 @@ Everything was built and tested on the Mac. These Windows branches have never ru
 |---|---|---|---|
 | Calling Claude | `pipeline/lib/claude.ts` | runs `claude.cmd` through a shell, args quoted by `winQuote`, prompt on stdin | set `CLAUDE_BIN` in `.env` to the full path of `claude.cmd` (`where.exe claude`) |
 | Stop button | `pipeline/lib/proc.ts` | `taskkill /PID … /T /F` | check Task Manager for leftover `node` / `chrome-headless-shell` |
+| Queue + overlapping runs | `pipeline/queue.ts`, `pipeline/lib/lanes.ts` | starts `daily` processes; locks are small files in `runs\.lanes` and `runs\.locks` | `npm run queue -- status`, `runs\queue.log`; with nothing running, both folders can be deleted |
 | Python paths | `pipeline/lib/python.ts` | `py\.venv\Scripts\python.exe` | recreate the venv (step 7) |
 | Notifications | `pipeline/lib/notify.ts` | PowerShell toast | optional; or set `NOTIFY_URL` (ntfy.sh / Discord) |
 | 3D scenes | `pipeline/render.ts` | Chrome `gl = angle` (Direct3D) | black 3D scenes → `RENDER_GL=swangle` in `.env` |

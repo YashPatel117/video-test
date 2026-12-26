@@ -15,6 +15,8 @@ export type RunStatus = {
   state: 'idle' | 'running' | 'done' | 'failed';
   pid?: number;
   current?: StageName;
+  /** The current stage waits for its turn: other runs hold this lane (lib/lanes.ts). */
+  waiting?: string;
   startedAt?: string;
   endedAt?: string;
   stages: Partial<Record<StageName, StageStatus>>;

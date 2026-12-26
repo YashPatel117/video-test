@@ -1,9 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {LANG_LABEL, TYPE_LABEL, act, gb, usePoll, useRunState, type RunSummary, type Stage, type SystemInfo} from './api';
+import {LANG_LABEL, TYPE_LABEL, act, gb, usePoll, useRunState, type QueueInfo, type RunSummary, type Stage, type SystemInfo} from './api';
 import {Factory} from './Factory';
 import {History, Review} from './Pages';
 import {Panel} from './Panel';
+import {QueuePage} from './Queue';
 import {RenderMonitor} from './RenderMonitor';
 import './styles.css';
 
@@ -23,7 +24,7 @@ const writeLocal = (k: string, v: string) => {
 };
 
 /** "+ New run": content type, language, auto / manual topic. */
-const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose: () => void; onStarted: (run: string) => void}> = ({sys, channel, busy, onClose, onStarted}) => {
+const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: number; onClose: () => void; onStarted: (run: string) => void; onQueued: (message: string) => void}> = ({sys, channel, busy, onClose, onStarted, onQueued}) => {
   const ch = sys.channels.find((c) => c.id === channel) ?? sys.channels[0];
   const [type, setType] = useState(readLocal('nr.type') ?? ch.contentTypes[0]);
   const [lang, setLang] = useState(readLocal('nr.lang') ?? ch.languages[0]);
@@ -32,12 +33,13 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
   const [skipUpload, setSkipUpload] = useState(false);
   const [autoPublish, setAutoPublish] = useState(readLocal('nr.autoPublish') === '1');
   const [msg, setMsg] = useState<string>();
-  const submit = async () => {
+  const submit = async (action: 'new' | 'queue-add') => {
     writeLocal('nr.type', type);
     writeLocal('nr.lang', lang);
     writeLocal('nr.autoPublish', autoPublish ? '1' : '0');
-    const r = await act({action: 'new', channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload, autoPublish: !skipUpload && autoPublish});
-    if (r.ok && r.run) onStarted(r.run);
+    const r = await act({action, channel: ch.id, type, lang, topic: mode === 'manual' ? topic : undefined, skipUpload, autoPublish: !skipUpload && autoPublish});
+    if (r.ok && action === 'queue-add') onQueued(r.message);
+    else if (r.ok && r.run) onStarted(r.run);
     else setMsg(r.message);
   };
   const examples: Record<string, string> = {
@@ -93,11 +95,14 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
         </label>
         {msg && <p className="qa-error">{msg}</p>}
         <div className="actions">
-          <button className="primary" disabled={busy || (mode === 'manual' && topic.trim().length < 4)} onClick={submit}>
-            ▶ start run
+          <button className="primary" disabled={mode === 'manual' && topic.trim().length < 4} onClick={() => submit('new')}>
+            ▶ start now
+          </button>
+          <button disabled={mode === 'manual' && topic.trim().length < 4} onClick={() => submit('queue-add')}>
+            + add to queue
           </button>
           <button onClick={onClose}>cancel</button>
-          {busy && <span className="muted">a run is in progress — wait or stop it first</span>}
+          {busy > 0 && <span className="muted">{busy} in progress — a new one takes turns with {busy > 1 ? 'them' : 'it'}</span>}
         </div>
       </div>
     </div>
@@ -108,8 +113,9 @@ const App: React.FC = () => {
   const sys = usePoll<SystemInfo>('/api/system', 8_000);
   const [channel, setChannel] = useState<string | undefined>(readLocal('channel'));
   const runs = usePoll<{runs: RunSummary[]}>(`/api/runs${channel ? `?channel=${channel}` : ''}`, 15_000);
+  const queue = usePoll<QueueInfo>('/api/queue', 3_000);
   const [run, setRun] = useState<string>();
-  const [tab, setTab] = useState<'factory' | 'review' | 'history'>('factory');
+  const [tab, setTab] = useState<'factory' | 'queue' | 'review' | 'history'>('factory');
   const [selected, setSelected] = useState<Stage>();
   const [toast, setToast] = useState<string>();
   const [replay, setReplay] = useState(0);
@@ -146,11 +152,12 @@ const App: React.FC = () => {
   const runState = s?.live ? 'running' : s?.status.state ?? 'idle';
   const ch = sys?.channels.find((c) => c.id === channel);
   const banner = s?.live
-    ? `● LIVE — ${s.status.current?.toUpperCase() ?? ''} AT WORK`
+    ? s.status.waiting
+      ? `● LIVE — ${s.status.current?.toUpperCase() ?? ''} WAITS FOR ITS TURN`
+      : `● LIVE — ${s.status.current?.toUpperCase() ?? ''} AT WORK`
     : runState === 'failed'
       ? 'STOPPED — A STAGE FAILED'
       : 'ASLEEP — START A RUN WHEN YOU LIKE';
-  const busy = Boolean(s?.lock);
 
   return (
     <div className="app">
@@ -159,7 +166,7 @@ const App: React.FC = () => {
           THE CONTENT FACTORY<small>{ch ? `${ch.name} · ${ch.contentTypes.join(' / ')} · ${ch.languages.join(' + ')}` : ''}</small>
         </div>
         <div className="tabs">
-          {(['factory', 'review', 'history'] as const).map((t) => (
+          {(['factory', 'queue', 'review', 'history'] as const).map((t) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               {t}
             </button>
@@ -207,18 +214,26 @@ const App: React.FC = () => {
         >
           {sys?.globalJobs.__comments ? '⏳ replying…' : '💬 reply to comments'}
         </button>
-        {s?.lock ? (
-          <button className="danger" onClick={() => confirm('Stop the running pipeline?') && onAction({action: 'stop'})}>
+        {s?.lock && (
+          <button className="danger" onClick={() => confirm('Stop this run?') && onAction({action: 'stop'})}>
             ■ stop
           </button>
-        ) : (
-          <button className="primary" onClick={() => setShowNew(true)} disabled={!sys}>
-            + new run
-          </button>
         )}
+        <button className="primary" onClick={() => setShowNew(true)} disabled={!sys}>
+          + new run
+        </button>
       </div>
 
-      {!run ? (
+      {tab === 'queue' ? (
+        <QueuePage
+          q={queue}
+          onAction={onAction}
+          onOpen={(r) => {
+            setRun(r);
+            setTab('factory');
+          }}
+        />
+      ) : !run ? (
         <div className="page muted">No runs for this channel yet — click “+ new run”.</div>
       ) : !s ? (
         <div className="page muted">connecting…</div>
@@ -265,7 +280,12 @@ const App: React.FC = () => {
         <NewRun
           sys={sys}
           channel={channel}
-          busy={busy}
+          busy={queue?.active.length ?? 0}
+          onQueued={(m) => {
+            setShowNew(false);
+            setTab('queue');
+            notify(m);
+          }}
           onClose={() => setShowNew(false)}
           onStarted={(r) => {
             setShowNew(false);

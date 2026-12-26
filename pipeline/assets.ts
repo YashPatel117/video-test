@@ -246,7 +246,7 @@ async function main() {
     if (c.kind === 'video' && clip) {
       const cachedClip = cachedFilePath(`${c.provider}-${c.id}-${f.width}x${f.height}-${clip.start}-${clip.len.toFixed(1)}.mp4`);
       if (!fs.existsSync(cachedClip)) {
-        const tmp = `${cachedClip}.part.mp4`;
+        const tmp = `${cachedClip}.${process.pid}.part.mp4`;
         const r = spawnSync(
           'ffmpeg',
           ['-y', '-loglevel', 'error', '-ss', String(clip.start), '-i', f.url, '-t', clip.len.toFixed(2), '-an',

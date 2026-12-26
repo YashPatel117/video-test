@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {writeFileAtomic} from './fsx';
 
 export const CACHE_DIR = path.join(process.cwd(), 'cache');
 const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
@@ -18,8 +19,7 @@ export async function cachedSearch<T>(key: string, fetcher: () => Promise<T>): P
     return {data: JSON.parse(fs.readFileSync(file, 'utf8')).data as T, cached: true};
   }
   const data = await fetcher();
-  fs.mkdirSync(path.dirname(file), {recursive: true});
-  fs.writeFileSync(file, JSON.stringify({key, at: new Date().toISOString(), data}));
+  writeFileAtomic(file, JSON.stringify({key, at: new Date().toISOString(), data}));
   return {data, cached: false};
 }
 

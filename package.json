@@ -32,6 +32,7 @@
     "voice:samples": "tsx pipeline/tools/voice-samples.ts",
     "insights": "tsx pipeline/learn.ts --insights",
     "daily": "tsx pipeline/daily.ts",
+    "queue": "tsx pipeline/queue.ts",
     "publish": "tsx pipeline/upload.ts --approve",
     "auth:youtube": "tsx pipeline/tools/youtube-auth.ts",
     "check:youtube": "tsx pipeline/tools/youtube-check.ts",

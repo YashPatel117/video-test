@@ -249,6 +249,13 @@ npm run stage:qa -- --run <key>                   # checks the rendered files â†
 npm run schedule -- install --time 07:00          # daily run (macOS launchd / Windows Task Scheduler)
 npm run schedule -- status                        # or: remove
 
+# continuous runs (or the dashboard's Queue tab); one video uses the CPU while the next ones are researched and written
+npm run queue -- add --type society --lang hi [--topic "..."] [--count 2] [--skip-upload]
+npm run queue -- mix society:hi:2,history:hi:1    # repeat this for ever ("mix off" ends it)
+npm run queue -- start                            # works until stopped; computer must stay awake
+npm run queue -- status                           # also: stop [--now], retry [id], remove <id>, clear
+npm run queue -- set --per-day 2 --max-review 4   # new videos a day; pause when this many wait for approval
+
 # dashboard
 npm run dashboard                                 # http://localhost:4000 â€” watch agents, live render, review, history
 

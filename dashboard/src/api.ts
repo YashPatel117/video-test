@@ -17,7 +17,7 @@ export type RunState = {
   /** Upload / publish started from the UI and still running. */
   job: {action: string; pid: number; startedAt: string} | null;
   lock: {pid: number; run: string; startedAt: string} | null;
-  status: {state: 'idle' | 'running' | 'done' | 'failed'; current?: Stage; startedAt?: string; endedAt?: string; stages: Partial<Record<Stage, {state: StageState; startedAt?: string; endedAt?: string; durationMs?: number; error?: string}>>};
+  status: {state: 'idle' | 'running' | 'done' | 'failed'; current?: Stage; waiting?: string; startedAt?: string; endedAt?: string; stages: Partial<Record<Stage, {state: StageState; startedAt?: string; endedAt?: string; durationMs?: number; error?: string}>>};
   activity: Partial<Record<Stage, string>>;
   topic?: {topic: string; angle: string; why: string; pickedBy: string; source?: {title: string; source: string; url: string}; candidates: {title: string; source: string; score: number}[]};
   plan?: {
@@ -72,6 +72,17 @@ export type RunSummary = {
   state: string;
   hasThumb: boolean;
   youtube: Record<string, {videoId: string; url: string; privacy: string}>;
+};
+export type QueueInfo = {
+  settings: {perDay: number; maxReview: number; minFreeGb: number};
+  mix: {type: string; lang: string; count: number}[];
+  items: {id: string; type: string; lang: string; topic?: string; state: 'queued' | 'running' | 'done' | 'failed'; run?: string; error?: string; stage?: string; waiting?: string}[];
+  stop?: 'finish' | 'now';
+  hold?: string;
+  runner: {pid: number} | null;
+  waitingReview: number;
+  /** Runs being worked on now, queued or started by hand. */
+  active: string[];
 };
 export type ChannelInfo = {id: string; name: string; youtube: string; contentTypes: string[]; languages: string[]; youtubeConnected: boolean};
 export type Stats = Record<string, {views: number; likes: number; comments: number}>;

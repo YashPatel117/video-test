@@ -76,7 +76,7 @@ export async function download(url: string, dest: string, tries = 4): Promise<nu
   // One file at a time, with a gap, keeps us under Wikimedia's limit; when hit, it asks for a 10-minute pause.
   if (wikimedia) await sleep(1500);
   fs.mkdirSync(path.dirname(dest), {recursive: true});
-  const tmp = `${dest}.part`;
+  const tmp = `${dest}.${process.pid}.part`; // two runs may fetch the same file
   let lastErr: unknown;
   for (let attempt = 1; attempt <= tries; attempt++) {
     let wait = 2000 * attempt;

@@ -7,6 +7,8 @@ import path from 'node:path';
 import {writeJsonAtomic} from './fsx';
 import type {Plan} from '../schema';
 import {ROOT} from './cli';
+import {exclusively} from './lanes';
+import {listRuns, runDirOf} from './runs';
 
 export type HistoryEntry = {
   date: string;
@@ -36,10 +38,66 @@ export function readHistory(): History {
   return {runs: Array.isArray(h.runs) ? h.runs : []};
 }
 
+const entryOf = (plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string): HistoryEntry => ({
+  date: plan.date,
+  channel: meta.channel,
+  runId: meta.id,
+  contentType: meta.contentType,
+  lang: meta.lang,
+  topic: plan.topic,
+  title: plan.long.title,
+  format: plan.format,
+  palette: plan.style.palette,
+  captionStyle: plan.style.captionStyle,
+  musicMood: plan.music.mood,
+  voiceId: plan.voice.voiceId,
+  hook: plan.scenes[0]?.narration,
+  shorts: plan.shorts.map((s) => s.title),
+  source,
+  experiment: plan.experiment,
+});
+
+/** Raw file, never throws: another run may be in the middle of anything. */
+function peek<T>(file: string): T | undefined {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Runs of the last two weeks that are not in history yet (being made, waiting, or failed and resumable): their
+ * topics are taken too. An auto run counts once research chose its story; before that topic.json is a placeholder.
+ */
+export function unfinishedRuns(recorded = readHistory().runs): HistoryEntry[] {
+  const known = new Set(recorded.map((r) => `${r.channel ?? 'main'}/${r.runId ?? r.date}`));
+  const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  return listRuns().flatMap((meta): HistoryEntry[] => {
+    if (meta.date < cutoff || known.has(`${meta.channel}/${meta.id}`)) return [];
+    const dir = runDirOf(meta.channel, meta.id);
+    try {
+      const plan = peek<Plan>(path.join(dir, 'plan.json'));
+      if (plan) return [entryOf(plan, meta)];
+    } catch {
+      // half-made plan: fall back to its topic
+    }
+    const t = peek<{topic: string; angle?: string; pickedBy: string; candidates?: unknown[]}>(path.join(dir, 'topic.json'));
+    const chosen = t && !(t.pickedBy === 'score' && (t.candidates?.length ?? 0) > 1) ? t.topic : meta.topicInput;
+    return chosen ? [{date: meta.date, channel: meta.channel, runId: meta.id, contentType: meta.contentType, lang: meta.lang, topic: chosen, title: chosen}] : [];
+  });
+}
+
+/** Finished + unfinished runs. */
+function allRuns(): HistoryEntry[] {
+  const {runs} = readHistory();
+  return [...runs, ...unfinishedRuns(runs)];
+}
+
 /** Newest first, excluding run `excludeRunId` itself (re-runs); optionally one channel / content type. */
 export function recentRuns(n: number, excludeRunId?: string, filter: {channel?: string; contentType?: string} = {}): HistoryEntry[] {
-  return readHistory()
-    .runs.filter((r) => (r.runId ?? r.date) !== excludeRunId)
+  return allRuns()
+    .filter((r) => (r.runId ?? r.date) !== excludeRunId)
     .filter((r) => !filter.channel || (r.channel ?? 'main') === filter.channel)
     .filter((r) => !filter.contentType || (r.contentType ?? 'space') === filter.contentType)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -48,28 +106,11 @@ export function recentRuns(n: number, excludeRunId?: string, filter: {channel?: 
 
 /** Adds or replaces the entry for this run. */
 export function recordRun(plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string) {
-  const h = readHistory();
-  const entry: HistoryEntry = {
-    date: plan.date,
-    channel: meta.channel,
-    runId: meta.id,
-    contentType: meta.contentType,
-    lang: meta.lang,
-    topic: plan.topic,
-    title: plan.long.title,
-    format: plan.format,
-    palette: plan.style.palette,
-    captionStyle: plan.style.captionStyle,
-    musicMood: plan.music.mood,
-    voiceId: plan.voice.voiceId,
-    hook: plan.scenes[0]?.narration,
-    shorts: plan.shorts.map((s) => s.title),
-    source,
-    experiment: plan.experiment,
-  };
-  h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entry].sort((a, b) => a.date.localeCompare(b.date));
-  fs.mkdirSync(path.dirname(HISTORY_FILE), {recursive: true});
-  writeJsonAtomic(HISTORY_FILE, h);
+  exclusively(HISTORY_FILE, () => {
+    const h = readHistory();
+    h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entryOf(plan, meta, source)].sort((a, b) => a.date.localeCompare(b.date));
+    writeJsonAtomic(HISTORY_FILE, h);
+  });
 }
 
 const STOP = new Set(
@@ -98,10 +139,11 @@ export function similarity(a: string, b: string): number {
 }
 
 /** The most similar past run, if any is similar enough to count as a repeat. */
-export function findRepeat(text: string, days = 120, threshold = 0.6, contentType?: string): HistoryEntry | undefined {
+export function findRepeat(text: string, days = 120, threshold = 0.6, contentType?: string, excludeRunId?: string): HistoryEntry | undefined {
   const cutoff = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   let best: {r: HistoryEntry; s: number} | undefined;
-  for (const r of readHistory().runs) {
+  for (const r of allRuns()) {
+    if (excludeRunId && (r.runId ?? r.date) === excludeRunId) continue;
     if (r.date < cutoff || (contentType && (r.contentType ?? 'space') !== contentType)) continue;
     const s = Math.max(similarity(text, r.topic), similarity(text, r.title));
     if (s >= threshold && (!best || s > best.s)) best = {r, s};

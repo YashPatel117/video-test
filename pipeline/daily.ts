@@ -21,7 +21,10 @@
  *   - --skip-upload / --auto-publish are remembered in run.json, so a resume behaves like the first start
  *     (--no-skip-upload / --no-auto-publish switch them off again)
  *
- * Extras: a lock so two runs never overlap, a notification on failure and when the videos are ready (desktop +
+ * Several runs may be in progress at once: each stage waits for a place in its lane (lib/lanes.ts: one CPU-heavy stage at
+ * a time, two internet / Claude stages). `npm run queue` keeps runs going one after another.
+ *
+ * Extras: a lock so nothing works on the same run twice, a notification on failure and when the videos are ready (desktop +
  * optional NOTIFY_URL webhook), the run is recorded in data/history.json once rendered, old runs / cache pruned
  * (KEEP_RUNS_DAYS, default 14). Live state for the dashboard: <run>/status.json (lib/status.ts).
  */
@@ -34,7 +37,8 @@ import {printChecks, quickChecks} from './lib/doctor';
 import {env} from './lib/env';
 import {recordRun} from './lib/history';
 import {notify} from './lib/notify';
-import {alive, killTree} from './lib/proc';
+import {capacity, enterLane, laneOf, lockRun, type Lane} from './lib/lanes';
+import {killTree} from './lib/proc';
 import {NARRATION_CHECK, classifyFailure, garbledLines} from './lib/recovery';
 import {pruneRuns} from './lib/retention';
 import {readJson, voiceManifestPath, type VoiceManifest} from './lib/run';
@@ -45,7 +49,6 @@ import type {TopicFile} from './topic';
 type Stage = StageName;
 
 const TSX_CLI = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-const LOCK = path.join(ROOT, 'runs', '.daily.lock');
 
 let currentChild: number | undefined;
 let stopping = false;
@@ -81,7 +84,7 @@ const MAX_LIMIT_WAIT_MS = 8 * 3600_000;
  * A stage with self-repair: network failure â†’ wait and retry; Claude limit â†’ wait for the reset;
  * a failed voice stage: once more. Anything else is returned as a failure.
  */
-async function runStageResilient(stage: Stage, args: string[], runDir: string, log: Log): Promise<number> {
+async function runStageResilient(stage: Stage, args: string[], log: Log, seat: {leave: () => void; enter: () => Promise<void>}): Promise<number> {
   let networkTries = 0;
   let limitWaits = 0;
   let voiceRetried = false;
@@ -95,7 +98,9 @@ async function runStageResilient(stage: Stage, args: string[], runDir: string, l
       const until = new Date(Date.now() + waitMs);
       log.warn(`daily: ${stage} hit the Claude usage limit â€” waiting until ${clock(until)}, then it continues by itself`);
       await notify('Video pipeline is waiting', `Claude usage limit reached. The run continues by itself at ${clock(until)}.`);
+      seat.leave(); // hours may pass: let other runs work
       await sleep(waitMs);
+      await seat.enter();
       continue;
     }
     if (f.kind === 'network' && networkTries < NETWORK_WAITS_SEC.length) {
@@ -144,28 +149,6 @@ async function healNarration(runDir: string, key: string, lang: string, log: Log
   if (still.length) log.warn(`daily: still unclear after 2 retries: ${still.join(', ')} â€” listen to these before publishing`);
 }
 
-function checkLock() {
-  if (fs.existsSync(LOCK)) {
-    const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')) as {pid: number; run: string; startedAt: string};
-    if (alive(l.pid)) throw new Error(`another run is in progress (pid ${l.pid}, ${l.run}, started ${l.startedAt}); delete ${path.relative(ROOT, LOCK)} if that is wrong`);
-  }
-}
-
-function acquireLock(run: string) {
-  checkLock();
-  fs.mkdirSync(path.dirname(LOCK), {recursive: true});
-  fs.writeFileSync(LOCK, JSON.stringify({pid: process.pid, run, startedAt: new Date().toISOString()}));
-  const release = () => {
-    try {
-      const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')) as {pid: number};
-      if (l.pid === process.pid) fs.rmSync(LOCK, {force: true});
-    } catch {
-      // already gone
-    }
-  };
-  process.on('exit', release);
-}
-
 function record(runDir: string, meta: RunMeta) {
   const {plan} = loadPlan(path.join(runDir, 'plan.json'));
   const topicFile = path.join(runDir, 'topic.json');
@@ -188,7 +171,6 @@ function openRun(args: Record<string, string | true>): {runDir: string; meta: Ru
   const lang = (typeof args.lang === 'string' ? args.lang : 'en') as Lang;
   if (!CONTENT_TYPES.includes(type)) throw new Error(`--type must be one of ${CONTENT_TYPES.join(', ')}`);
   if (!LANGS.includes(lang)) throw new Error(`--lang must be one of ${LANGS.join(', ')}`);
-  checkLock();
   const meta = createRun({
     channel: typeof args.channel === 'string' ? args.channel : undefined,
     contentType: type,
@@ -207,7 +189,7 @@ async function main() {
   const date = meta.date;
   const key = runKey(meta);
   const log = createLogger(path.join(runDir, 'log.txt'));
-  acquireLock(key);
+  lockRun(key);
   if (created) log.info(`daily: new run ${key} (${meta.contentType}, ${meta.lang}, topic ${meta.topicMode}${meta.topicInput ? `: "${meta.topicInput}"` : ''})`);
 
   const only = typeof args.only === 'string' ? (args.only as Stage) : undefined;
@@ -241,13 +223,14 @@ async function main() {
   log.info(`daily: ${key} (${only ? `only ${only}` : `from ${from}`}${skipUpload ? ', skip upload' : ''}${autoPublish ? ', auto-publish' : ''}) pid ${process.pid}`);
   const now = () => new Date().toISOString();
   updateStatus(runDir, date, (s) => {
-    Object.assign(s, {state: 'running', pid: process.pid, startedAt: now(), endedAt: undefined, current: undefined});
+    Object.assign(s, {state: 'running', pid: process.pid, startedAt: now(), endedAt: undefined, current: undefined, waiting: undefined});
     for (const st of todo) s.stages[st] = {state: 'pending'};
   });
   process.on('exit', (code) => {
     if (code !== 0)
       updateStatus(runDir, date, (s) => {
         s.state = 'failed';
+        s.waiting = undefined;
         s.endedAt = now();
       });
   });
@@ -266,6 +249,34 @@ async function main() {
     });
   }
 
+  // Our place in a lane. Kept while the next stage uses the same lane, so voice → … → qa of one video run through.
+  let held: {lane: Lane; release: () => void} | undefined;
+  let pick: (() => void) | undefined;
+  const leave = () => {
+    held?.release();
+    held = undefined;
+  };
+  const enter = async (stage: Stage) => {
+    const lane = laneOf(stage);
+    const who = {run: key, order: `${meta.createdAt} ${key}`, stage};
+    const onWait = (what: string) => () => {
+      log.info(`daily: ${stage} waits — ${what}`);
+      updateStatus(runDir, date, (s) => void Object.assign(s, {current: stage, waiting: lane}));
+    };
+    // Auto runs of one content type choose their story one after the other, or they would pick the same one.
+    if (meta.topicMode === 'auto' && (stage === 'topic' || stage === 'research')) {
+      pick ??= await enterLane(`pick-${meta.contentType}`, who, {onWait: onWait(`another ${meta.contentType} run is choosing its topic`)});
+    } else {
+      pick?.();
+      pick = undefined;
+    }
+    if (held?.lane === lane) return;
+    leave();
+    const release = await enterLane(lane, who, {onWait: onWait(`${capacity(lane)} other run${capacity(lane) > 1 ? 's are' : ' is'} using the ${lane} lane`)});
+    held = {lane, release};
+    updateStatus(runDir, date, (s) => void delete s.waiting);
+  };
+
   for (const stage of todo) {
     if (stage === 'upload' && skipUpload) {
       log.info('daily: upload skipped (--skip-upload)');
@@ -274,13 +285,15 @@ async function main() {
     }
     const extra: string[] = [];
     if ((stage === 'topic' || stage === 'research' || stage === 'plan') && args.fresh) extra.push('--force');
+    await enter(stage);
+    if (stopping) await new Promise(() => undefined);
     const s0 = Date.now();
     log.info(`daily: â”€â”€ ${stage} â”€â”€`);
     updateStatus(runDir, date, (s) => {
       s.current = stage;
       s.stages[stage] = {state: 'running', startedAt: now()};
     });
-    const code = await runStageResilient(stage, ['--run', key, ...extra], runDir, log);
+    const code = await runStageResilient(stage, ['--run', key, ...extra], log, {leave, enter: () => enter(stage)});
     if (code === 0 && stage === 'captions' && !stopping) await healNarration(runDir, key, meta.lang, log);
     if (stopping) await new Promise(() => undefined); // the signal handler finishes up and exits
     updateStatus(runDir, date, (s) => {
@@ -302,6 +315,9 @@ async function main() {
     }
   }
 
+  leave();
+  pick?.();
+
   // Optional: publish immediately when QA passed (the owner chose "publish automatically" for this run).
   type Qa = {ok: boolean; files?: Record<string, {name: string; level: string; detail: string}[]>};
   const qa = readJson<Qa>(path.join(runDir, 'qa.json'));
@@ -313,7 +329,7 @@ async function main() {
     else if (qa?.ok) {
       log.info('daily: auto-publish â€” QA passed, making the videos public');
       const {code} = await runStage('upload.ts', ['--run', key, '--approve']);
-      if (code !== 0) log.error(`daily: auto-publish failed (exit ${code}) â€” publish from the dashboard Review tab`);
+      if (code !== 0) log.error(`daily: auto-publish failed (exit ${code}) â€” publish from the dashboard`);
     } else log.warn('daily: auto-publish skipped â€” QA did not pass; review and publish from the dashboard');
   }
   updateStatus(runDir, date, (s) => {
@@ -340,7 +356,7 @@ async function main() {
 
   await notify(
     'Videos ready for review',
-    `"${plan.long.title}"${link ? ` â€” on YouTube: ${link}` : ''}.${listenFirst ? ` Before publishing: ${listenFirst}.` : ''} Approve in the dashboard (Review tab).`,
+    `"${plan.long.title}"${link ? ` â€” on YouTube: ${link}` : ''}.${listenFirst ? ` Before publishing: ${listenFirst}.` : ''} Approve it in the dashboard.`,
   );
 }
 
