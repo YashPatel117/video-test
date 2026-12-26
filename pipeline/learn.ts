@@ -21,7 +21,7 @@ import {runClaude} from './lib/claude';
 import {ROOT, createLogger, parseArgs, resolveRun, todayLocal} from './lib/cli';
 import {env} from './lib/env';
 import {readHistory} from './lib/history';
-import {loadForRender, readJson} from './lib/run';
+import {loadForRender, readJson, voiceManifestPath, type VoiceManifest} from './lib/run';
 import {channel, listRuns, runDirOf} from './lib/runs';
 import {useYoutubeChannel, youtubeConfigured} from './lib/youtube';
 
@@ -76,6 +76,7 @@ function collectVideos(): VideoRecord[] {
       continue;
     }
     const h = hist.get(meta.id);
+    const spoken = readJson<VoiceManifest>(voiceManifestPath(dir));
     const topicSource = readJson<{source?: {source: string}; pickedBy?: string}>(path.join(dir, 'topic.json'));
     for (const [key, v] of Object.entries(up.youtube)) {
       const short = plan.shorts.find((s) => s.id === key);
@@ -94,7 +95,7 @@ function collectVideos(): VideoRecord[] {
         format: plan.format ?? h?.format,
         hook: key === 'long' ? plan.scenes[0]?.narration ?? '' : short?.hook ?? '',
         palette: plan.style.palette,
-        voice: plan.voice.voiceId,
+        voice: spoken?.speaker ?? plan.voice.voiceId,
         mood: plan.music.mood,
         captionStyle: plan.style.captionStyle,
         topicSource: topicSource?.source?.source ?? topicSource?.pickedBy,

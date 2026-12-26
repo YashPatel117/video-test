@@ -9,6 +9,7 @@ import {MusicBed} from '../components/MusicBed';
 import {ProgressBar} from '../components/ProgressBar';
 import {transitionFor} from '../components/Transitions';
 import {Watermark} from '../components/Watermark';
+import {cuePoints} from '../lib/music';
 import {PALETTES, type Format} from '../lib/theme';
 import {layoutSegments, type Segment} from '../lib/timeline';
 import {SceneRenderer} from '../scenes/SceneRenderer';
@@ -34,6 +35,7 @@ export const VideoTimeline: React.FC<{
         }),
     [timed, fps],
   );
+  const cues = useMemo(() => cuePoints(timed), [timed]);
   const chapters = useMemo(
     () => timed.filter((s, i) => i > 0 && s.role !== timed[i - 1].role).map((s) => s.from + s.transitionInFrames),
     [timed],
@@ -64,7 +66,7 @@ export const VideoTimeline: React.FC<{
           </Sequence>
         ) : null,
       )}
-      {plan.music.src ? <MusicBed src={plan.music.src} volume={plan.music.volume} speech={speech} /> : null}
+      {plan.music.src ? <MusicBed src={plan.music.src} volume={plan.music.volume} speech={speech} cues={cues} /> : null}
 
       <Captions
         timed={timed.filter((s) => !s.variant)}

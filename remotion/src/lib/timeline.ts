@@ -3,7 +3,7 @@
  * spoken) for either the long video or one short. Pure functions — used by
  * calculateMetadata, the compositions and the captions overlay so they agree.
  */
-import type {CaptionsFile, Plan, Scene, Transition, Visual} from '../../../pipeline/schema';
+import type {CaptionsFile, MusicCue, Plan, Scene, Transition, Visual} from '../../../pipeline/schema';
 import {countWords} from '../../../pipeline/schema';
 
 export type CaptionWord = CaptionsFile[string][number];
@@ -18,6 +18,8 @@ export type Segment = {
   /** Transition INTO this segment. */
   transition: Transition;
   audio?: string;
+  /** Music level under this segment (default normal). */
+  music?: MusicCue;
   /** Spoken length in seconds (measured or estimated). */
   speechSec: number;
   /** Variant hint for TextScene. */
@@ -35,7 +37,7 @@ export type TimedSegment = Segment & {
 };
 
 export const FPS = 30;
-const WORDS_PER_SEC = 2.6; // ~155 wpm, Kokoro at speed 1.0
+const WORDS_PER_SEC = 2.6; // ~155 wpm, Supertonic speaker 0 at speed 1.0
 const LEAD_SEC = 0.25; // pause before speech in each segment
 const TAIL_SEC = 0.45; // breathing room after speech
 const MIN_SEGMENT_SEC = 2.4;
@@ -59,6 +61,7 @@ const sceneToSegment = (scene: Scene, speed: number): Segment => ({
   visual: scene.visual,
   transition: scene.transition,
   audio: scene.audio,
+  music: scene.music,
   speechSec: scene.durationSec ?? estimateSpeechSec(scene.narration, speed),
 });
 

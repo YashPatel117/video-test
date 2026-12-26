@@ -63,6 +63,9 @@ function withChapters(description: string, ch: {sec: number; title: string}[]): 
 
 const usesAi = (assets?: AssetsManifest) => Object.values(assets?.items ?? {}).some((a) => a.ai);
 
+/** The Supertonic licence (OpenRAIL-M) requires published output to be labelled as machine generated. */
+const AI_VOICE = {en: 'The narration in this video is an AI-generated voice.', hi: 'इस वीडियो की आवाज़ AI से बनाई गई है। (AI-generated voice)'};
+
 function fitTags(tags: string[]): string[] {
   const out: string[] = [];
   let len = 0;
@@ -79,6 +82,7 @@ function fitTags(tags: string[]): string[] {
 export function longVideoResource(plan: Plan, assets?: AssetsManifest): VideoResource {
   let desc = withChapters(ytSafe(plan.long.description), chapters(plan));
   const ai = usesAi(assets);
+  desc += `\n\n${AI_VOICE[plan.language]}`;
   if (ai) desc += '\n\nSome images in this video are AI-generated illustrations.';
   const credits = (assets?.credits ?? []).map(ytSafe);
   if (credits.length) {
@@ -118,7 +122,7 @@ const footageLine = (assets?: AssetsManifest) => {
 export function shortVideoResource(plan: Plan, shortId: string, longVideoId: string | undefined, assets?: AssetsManifest): VideoResource {
   const sh = plan.shorts.find((s) => s.id === shortId)!;
   const title = ytSafe(sh.title);
-  const desc = [ytSafe(sh.caption), longVideoId ? `Full video: https://youtu.be/${longVideoId}` : '', footageLine(assets), '#Shorts'].filter(Boolean).join('\n\n');
+  const desc = [ytSafe(sh.caption), longVideoId ? `Full video: https://youtu.be/${longVideoId}` : '', AI_VOICE[plan.language], footageLine(assets), '#Shorts'].filter(Boolean).join('\n\n');
   return {
     snippet: {
       title: (title.length + 8 <= 100 ? `${title} #Shorts` : title).slice(0, 100),
@@ -134,7 +138,7 @@ export function shortVideoResource(plan: Plan, shortId: string, longVideoId: str
 
 export function reelCaption(plan: Plan, shortId: string, assets?: AssetsManifest): string {
   const sh = plan.shorts.find((s) => s.id === shortId)!;
-  let caption = [sh.caption, footageLine(assets).replace("the long video's description", 'our YouTube video')].filter(Boolean).join('\n\n');
+  let caption = [sh.caption, AI_VOICE[plan.language], footageLine(assets).replace("the long video's description", 'our YouTube video')].filter(Boolean).join('\n\n');
   // Instagram: max 30 hashtags, 2,200 characters.
   let n = 0;
   caption = caption.replace(/#\w+/g, (h) => (++n > 30 ? '' : h));

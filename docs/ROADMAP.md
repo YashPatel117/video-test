@@ -11,7 +11,7 @@ Build in phases. Each phase must end with something that **actually runs** on th
 - ✅ Done when: `npm run render -- --plan samples/plan.sample.json` produces a good-looking long.mp4 and one short.mp4.
 
 ## Phase 2 — Voice + captions
-- `py/tts_kokoro.py`: text → wav per scene (check Kokoro install on Windows, incl. espeak-ng if needed).
+- `py/tts_supertonic.py`: text → wav per scene (Supertonic 3, local).
 - `py/transcribe.py`: wav → word timestamps (faster-whisper or whisper.cpp).
 - Scene durations driven by audio length.
 - Background music with ducking under voice.

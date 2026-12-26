@@ -13,6 +13,7 @@ samples/assets/*
 samples/out/
 samples/log.txt
 samples/audio/
+samples/voices/
 samples/captions.json
 samples/captions.qa.json
 .render-public/
@@ -22,11 +23,12 @@ __pycache__/
 *.pyc
 .venv/
 py/.venv/
-py/.venv-parler/
 
 # large / downloaded models
 assets/models/*.bin
 assets/models/*.onnx
+assets/models/supertonic-3/
+assets/models/.supertonic-*/
 
 # remotion / build
 out/

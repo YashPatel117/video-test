@@ -8,7 +8,7 @@ export const AGENTS: Agent[] = [
   {stage: 'research', name: 'RESEARCHER', step: 2, role: 'reads 5-10 sources, builds the fact sheet', packet: 'facts', gx: 1, gy: 0},
   {stage: 'plan', name: 'WRITER', step: 3, role: 'writes the narration + scene plan from the facts', packet: 'plan.json', gx: 2, gy: 0},
   {stage: 'assets', name: 'COLLECTOR', step: 4, role: 'finds images & footage (archives, AI fallback)', packet: 'assets', gx: 3, gy: 0},
-  {stage: 'voice', name: 'NARRATOR', step: 5, role: 'speaks every line (Kokoro, EN / HI)', packet: 'voice.wav', gx: 3, gy: 1},
+  {stage: 'voice', name: 'NARRATOR', step: 5, role: 'speaks every line (Supertonic 3)', packet: 'voice.wav', gx: 3, gy: 1},
   {stage: 'captions', name: 'CAPTIONER', step: 6, role: 'times every word (Whisper)', packet: 'captions', gx: 2, gy: 1},
   {stage: 'music', name: 'COMPOSER', step: 7, role: 'lays the music bed', packet: 'music.wav', gx: 1, gy: 1},
   {stage: 'render', name: 'RENDERER', step: 8, role: 'Remotion renders long + shorts', packet: 'mp4 ×4', gx: 0, gy: 1},

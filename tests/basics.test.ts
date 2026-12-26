@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,29 +37,4 @@ test('sample plan validates and lays out a timeline for the long video and every
   assert.ok(long.durationInFrames > FPS * 10, 'long video has a real length');
   assert.ok(plan.shorts.length >= 1);
   for (const s of plan.shorts) assert.ok(layoutSegments(shortSegments(plan, s.id), FPS).durationInFrames > 0, `short ${s.id}`);
-});
-
-const parlerPy = process.platform === 'win32' ? path.join('py', '.venv-parler', 'Scripts', 'python.exe') : path.join('py', '.venv-parler', 'bin', 'python');
-test('tts_parler: short sentences are joined, broken audio is rejected', {skip: !fs.existsSync(parlerPy) && 'py/.venv-parler not installed'}, () => {
-  const code = `
-import sys, json, numpy as np
-sys.path.insert(0, 'py')
-from tts_parler import split_sentences, usable
-print(json.dumps({
-  'short_first': [s for s, _ in split_sentences('और आज? सोचिए, इसी कंपनी के चिप्स दुनिया चलाते हैं।')],
-  'short_last': [s for s, _ in split_sentences('एक लंबा वाक्य यहाँ है। बस!')],
-  'only_short': [s for s, _ in split_sentences('बस!')],
-  'two': [s for s, _ in split_sentences('यह पहला पूरा वाक्य है। यह दूसरा पूरा वाक्य है।')],
-  'scalar': bool(usable(np.atleast_1d(np.float32(0.3)), 44100)),
-  'silent': bool(usable(np.zeros(44100, dtype=np.float32), 44100)),
-  'real': bool(usable(np.full(44100, 0.2, dtype=np.float32), 44100)),
-}))`;
-  const r = spawnSync(parlerPy, ['-X', 'utf8', '-c', code], {encoding: 'utf8'});
-  assert.equal(r.status, 0, r.stderr);
-  const out = JSON.parse(r.stdout.trim().split(/\r?\n/).pop()!);
-  assert.equal(out.short_first.length, 1, 'a 2-word opener is spoken together with the next sentence');
-  assert.equal(out.short_last.length, 1);
-  assert.deepEqual(out.only_short, ['बस!']);
-  assert.equal(out.two.length, 2);
-  assert.deepEqual([out.scalar, out.silent, out.real], [false, false, true]);
 });

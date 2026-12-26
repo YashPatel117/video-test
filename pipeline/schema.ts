@@ -20,6 +20,8 @@ export const PACES = ['slow', 'normal', 'fast'] as const;
 /** Speed multiplier per pace (on top of voice.speed). */
 export const PACE_SPEED: Record<(typeof PACES)[number], number> = {slow: 0.9, normal: 1, fast: 1.08};
 export const MUSIC_MOODS = ['ambient', 'epic', 'upbeat', 'mysterious'] as const;
+/** Music under a scene: off = silence behind the voice, low = barely there, normal, swell = up front for a big moment. */
+export const MUSIC_CUES = ['off', 'low', 'normal', 'swell'] as const;
 export const PALETTES = ['nebula', 'ember', 'ocean', 'aurora', 'mono'] as const;
 export const CAPTION_STYLES = ['pop', 'box', 'underline'] as const;
 
@@ -77,6 +79,8 @@ export const SceneSchema = z.object({
   sfx: z.enum(SFX).optional(),
   /** Delivery speed for this scene's narration: slow (hook, reveals, solemn), normal, fast (quick lists). */
   pace: z.enum(PACES).optional(),
+  /** Music level under this scene (default normal). Holds for this scene only. */
+  music: z.enum(MUSIC_CUES).optional(),
   /** Filled by the voice stage: narration wav, relative to the public dir. */
   audio: localPath.optional(),
   /** Filled by the voice stage: exact narration length in seconds. Overrides the word-count estimate. */
@@ -114,11 +118,12 @@ export const PlanSchema = z
     }),
     voice: z
       .object({
-        engine: z.literal('kokoro').default('kokoro'),
-        voiceId: z.string().default('af_heart'),
+        /** Always Supertonic; plans written for an older engine are read as Supertonic too. */
+        engine: z.string().default('supertonic').transform(() => 'supertonic' as const),
+        voiceId: z.string().default('supertonic-0'),
         speed: z.number().min(0.5).max(2).default(1),
       })
-      .default({engine: 'kokoro', voiceId: 'af_heart', speed: 1}),
+      .default({engine: 'supertonic', voiceId: 'supertonic-0', speed: 1}),
     music: z
       .object({
         mood: z.enum(MUSIC_MOODS).default('ambient'),
@@ -164,6 +169,7 @@ export type Scene = z.output<typeof SceneSchema>;
 export type Visual = z.output<typeof VisualSchema>;
 export type Short = z.output<typeof ShortSchema>;
 export type Transition = (typeof TRANSITIONS)[number];
+export type MusicCue = (typeof MUSIC_CUES)[number];
 export type PaletteName = (typeof PALETTES)[number];
 export type CaptionStyle = (typeof CAPTION_STYLES)[number];
 

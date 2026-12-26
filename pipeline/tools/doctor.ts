@@ -9,27 +9,27 @@ import {spawnSync} from 'node:child_process';
 import {parseArgs} from '../lib/cli';
 import {deepChecks, printChecks, quickChecks} from '../lib/doctor';
 import {hfCached, pythonExe} from '../lib/python';
+import {ensureModel} from '../lib/supertonic';
 
-const MODELS = ['hexgrad/Kokoro-82M', 'Systran/faster-whisper-base.en', `Systran/faster-whisper-${process.env.WHISPER_MODEL_HI || 'small'}`, 'ai4bharat/indic-parler-tts', 'google/flan-t5-large'];
+const MODELS = ['Systran/faster-whisper-base.en', `Systran/faster-whisper-${process.env.WHISPER_MODEL_HI || 'small'}`];
 
-function downloadModels() {
+async function downloadModels() {
+  await ensureModel(console.log).catch((e) => console.log((e as Error).message));
   for (const repo of MODELS) {
     if (hfCached(repo)) continue;
-    // flan-t5-large: only the tokenizer files are needed (the full model is 3 GB).
-    const only = repo === 'google/flan-t5-large' ? ", allow_patterns=['*.json', 'spiece.model']" : '';
     for (let attempt = 1; attempt <= 6; attempt++) {
       console.log(`downloading ${repo} (attempt ${attempt}/6)…`);
-      const r = spawnSync(pythonExe(), ['-X', 'utf8', '-c', `from huggingface_hub import snapshot_download; snapshot_download('${repo}'${only})`], {stdio: 'inherit'});
+      const r = spawnSync(pythonExe(), ['-X', 'utf8', '-c', `from huggingface_hub import snapshot_download; snapshot_download('${repo}')`], {stdio: 'inherit'});
       if (r.status === 0) break;
-      if (attempt === 6) console.log(`could not download ${repo} — check the connection (gated model: log in with  py\\.venv\\Scripts\\hf auth login)`);
+      if (attempt === 6) console.log(`could not download ${repo} — check the connection`);
     }
   }
 }
 
 async function main() {
   const args = parseArgs();
-  if (args.fix) downloadModels();
-  const checks = quickChecks({parler: true});
+  if (args.fix) await downloadModels();
+  const checks = quickChecks();
   if (!args.quick) checks.push(...(await deepChecks({claude: !args['no-claude']})));
   const {errors, warnings} = printChecks(checks);
   console.log(errors ? `\n${errors} problem(s) must be fixed before a run will work.` : warnings ? `\nReady. ${warnings} warning(s) — runs will work.` : '\nAll good — ready to make videos.');

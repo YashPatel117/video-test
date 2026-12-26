@@ -4,7 +4,7 @@
  * `npm run stage:<name>`), so a failed run can be resumed with --from.
  *
  * New run (folder runs/<channel>/<date>-<type>-<lang>, see lib/runs.ts):
- *   npm run daily -- [--type space|history|news] [--lang en|hi] [--topic "manual topic / scenario"] [--voice parler]
+ *   npm run daily -- [--type space|history|news] [--lang en|hi] [--topic "manual topic / scenario"]
  *                    [--channel main] [--skip-upload]
  *   Without --topic the Scout picks a trending topic for the content type (auto); with it, the run is "manual".
  * Resume / retry an existing run:
@@ -16,8 +16,8 @@
  * Self-defence (so a run needs no babysitting):
  *   - preflight: the quick health checks of `npm run doctor` run first; a missing tool stops the run in seconds
  *   - a stage that fails on a dropped connection is tried again (3 tries); a Claude usage limit is waited out
- *   - Parler voice keeps failing â†’ the run switches to the Kokoro voice and carries on
- *   - a narration line Whisper could barely hear back is spoken again (Parler), up to 2 rounds
+ *   - a voice stage that fails is tried once more (finished lines are kept)
+ *   - a narration line Whisper could barely hear back is spoken again, up to 2 rounds
  *   - --skip-upload / --auto-publish are remembered in run.json, so a resume behaves like the first start
  *     (--no-skip-upload / --no-auto-publish switch them off again)
  *
@@ -79,12 +79,12 @@ const MAX_LIMIT_WAIT_MS = 8 * 3600_000;
 
 /**
  * A stage with self-repair: network failure â†’ wait and retry; Claude limit â†’ wait for the reset;
- * Parler voice failing twice â†’ switch this run to Kokoro. Anything else is returned as a failure.
+ * a failed voice stage: once more. Anything else is returned as a failure.
  */
 async function runStageResilient(stage: Stage, args: string[], runDir: string, log: Log): Promise<number> {
   let networkTries = 0;
   let limitWaits = 0;
-  let voiceTries = 0;
+  let voiceRetried = false;
   for (;;) {
     const {code, tail} = await runStage(`${stage}.ts`, args);
     if (code === 0 || stopping) return code;
@@ -104,24 +104,10 @@ async function runStageResilient(stage: Stage, args: string[], runDir: string, l
       await sleep(wait * 1000);
       continue;
     }
-    if (stage === 'voice' && f.kind === 'fatal') {
-      const meta = readRunMeta(runDir);
-      if (meta.voiceEngine === 'parler') {
-        if (++voiceTries < 2) {
-          log.warn('daily: the Parler voice failed â€” trying once more (finished lines are kept)');
-          continue;
-        }
-        const why = tail
-          .split(/\r?\n/)
-          .filter((l) => l.trim())
-          .slice(-3)
-          .join(' | ')
-          .slice(0, 300);
-        writeRunMeta({...meta, voiceEngine: 'kokoro', voiceFallback: why});
-        log.warn(`daily: the Parler voice failed twice â€” this run switches to the Kokoro voice (${why})`);
-        await notify('Video pipeline: voice switched', 'The Parler voice failed twice; this run uses the Kokoro voice instead.');
-        continue;
-      }
+    if (stage === 'voice' && f.kind === 'fatal' && !voiceRetried) {
+      voiceRetried = true;
+      log.warn('daily: the voice stage failed; trying once more (finished lines are kept)');
+      continue;
     }
     return code;
   }
@@ -129,8 +115,7 @@ async function runStageResilient(stage: Stage, args: string[], runDir: string, l
 
 /**
  * After captions: lines Whisper could barely hear back were probably skipped or garbled by the voice.
- * Parler speaks a little differently every time, so say those lines again (max 2 rounds), then re-caption.
- * Kokoro always says a line the same way â€” nothing to retry; QA flags it for a listen instead.
+ * Supertonic speaks a little differently every time, so say those lines again (max 2 rounds), then re-caption.
  */
 async function healNarration(runDir: string, key: string, lang: string, log: Log): Promise<void> {
   const qaFile = path.join(runDir, 'captions.qa.json');
@@ -138,18 +123,21 @@ async function healNarration(runDir: string, key: string, lang: string, log: Log
     const bad = garbledLines(readJson<Record<string, {match: number}>>(qaFile), lang);
     if (!bad.length) return;
     const voice = readJson<VoiceManifest>(voiceManifestPath(runDir));
-    if (!voice || voice.engine !== 'parler') {
-      log.warn(`daily: narration may be garbled in ${bad.join(', ')} â€” listen to these before publishing`);
+    if (!voice) return;
+    log.warn(`daily: narration barely understood in ${bad.join(', ')} â€” speaking ${bad.length === 1 ? 'that line' : 'those lines'} again (round ${round} of 2)`);
+    // Set the old audio aside: an unclear line is still better than a missing one if speaking it again fails.
+    const files = bad.flatMap((k) => (voice.items[k] ? [voice.items[k].file, `${voice.items[k].file}.json`] : [])).map((f) => path.join(runDir, f));
+    const kept = files.filter((f) => fs.existsSync(f));
+    for (const f of kept) fs.renameSync(f, `${f}.bak`);
+    const {code} = await runStage('voice.ts', ['--run', key]);
+    if (code !== 0) {
+      for (const f of kept) fs.renameSync(`${f}.bak`, f);
+      // voice.ts updates voice.json only when every line worked, so it still matches the restored files.
+      log.warn('daily: speaking them again failed; keeping the first version');
       return;
     }
-    log.warn(`daily: narration barely understood in ${bad.join(', ')} â€” speaking ${bad.length === 1 ? 'that line' : 'those lines'} again (round ${round} of 2)`);
-    for (const k of bad) {
-      const file = voice.items[k]?.file;
-      if (!file) continue;
-      fs.rmSync(path.join(runDir, file), {force: true});
-      fs.rmSync(path.join(runDir, `${file}.json`), {force: true});
-    }
-    if ((await runStage('voice.ts', ['--run', key])).code !== 0 || stopping) return;
+    for (const f of kept) fs.rmSync(`${f}.bak`, {force: true});
+    if (stopping) return;
     if ((await runStage('captions.ts', ['--run', key])).code !== 0 || stopping) return;
   }
   const still = garbledLines(readJson<Record<string, {match: number}>>(qaFile), lang);
@@ -207,7 +195,6 @@ function openRun(args: Record<string, string | true>): {runDir: string; meta: Ru
     lang,
     topicInput: typeof args.topic === 'string' ? args.topic : undefined,
     date: todayLocal(),
-    voiceEngine: args.voice === 'parler' ? 'parler' : undefined,
   });
   return {runDir: runDirOf(meta.channel, meta.id), meta: readRunMeta(runDirOf(meta.channel, meta.id)), created: true};
 }
@@ -241,7 +228,7 @@ async function main() {
   // Preflight: stop in seconds, with the fix, instead of failing 40 minutes into the run.
   const checks = quickChecks({
     claude: todo.some((s) => ['topic', 'research', 'plan', 'learn'].includes(s)),
-    parler: meta.lang === 'hi' && meta.voiceEngine === 'parler' && todo.includes('voice'),
+    voice: todo.includes('voice'),
     lang: meta.lang,
     upload: todo.includes('upload') && !skipUpload,
     channel: meta.channel,

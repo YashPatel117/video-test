@@ -1,7 +1,7 @@
 # Auto Video Channel
 
 Free, automated daily faceless-video pipeline: Remotion + Three.js visuals, NASA / Wikimedia Commons media,
-Kokoro TTS voice, Whisper word-synced captions → one long 16:9 video + 3–4 Shorts/Reels per day.
+Supertonic 3 voice (local), Whisper word-synced captions → one long 16:9 video + 3–4 Shorts/Reels per day.
 
 - **Setup (Windows & macOS):** [docs/SETUP.md](docs/SETUP.md)
 - **Project context & current status:** [CLAUDE.md](CLAUDE.md)

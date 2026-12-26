@@ -31,7 +31,7 @@ cinematic AI images with motion, animated captions). NOT stickman / basic slides
 | Real footage / photos | **NASA Image & Video Library** + **Wikimedia Commons** (no keys; Pexels/Pixabay optional if keys exist — new Pexels keys are no longer issued) |
 | AI images | **FLUX.1 schnell** local (ComfyUI API) — optional, fallback to stock |
 | Image motion | Ken Burns / parallax / zoom done in Remotion |
-| Voice | **Kokoro TTS** (open source, local, Python) |
+| Voice | **Supertonic 3** (local, CPU, Hindi + English) via sherpa-onnx. The only engine |
 | Captions / word timing | **whisper.cpp** or **faster-whisper** (local) → word-level timestamps |
 | Music | YouTube Audio Library / Pixabay Music (copyright-safe), stored in `assets/music` |
 | Hosting for Instagram | **Cloudflare R2** free tier (IG needs a public `video_url`) |
@@ -45,7 +45,7 @@ If a stage fails, rerun only that stage.
 ```
 1. topic      -> runs/<date>/topic.json          (trending sources + niche filter + dedupe vs history)
 2. plan       -> runs/<date>/plan.json           (scene plan, see docs/SCENE_SCHEMA.md)
-3. voice      -> runs/<date>/audio/*.wav          (Kokoro, one file per scene + merged)
+3. voice      -> runs/<date>/audio/*.wav          (Supertonic 3, one file per line)
 4. captions   -> runs/<date>/captions.json        (word timestamps from Whisper)
 5. assets     -> runs/<date>/assets/*             (NASA/Commons clips + photos, optional FLUX; assets.json with credits)
 6. render     -> runs/<date>/out/long.mp4, out/short-*.mp4   (Remotion)
@@ -62,7 +62,7 @@ If a stage fails, rerun only that stage.
   src/scenes/              StockScene, ImageMotionScene, ThreeScene, TextScene, StatScene...
   src/components/          Captions (word-highlight), Transitions, ProgressBar, Watermark
 /pipeline/                 TS stage scripts: topic.ts plan.ts voice.ts captions.ts assets.ts render.ts qa.ts upload.ts daily.ts
-/py/                       tts_kokoro.py, transcribe.py (+ requirements.txt)
+/py/                       tts_supertonic.py, transcribe.py (+ requirements.txt)
 /assets/                   music/, fonts/, models/ (gltf), sfx/
 /dashboard/                 local monitoring UI + API (ROADMAP Phase 7)
 /runs/<date>/              per-day outputs (gitignored)
@@ -84,29 +84,36 @@ visuals and structure; every video must give real value. Uploads go **private fi
 
 ## Current status
 **Production runs on the Windows PC since 2026-11-15** (`C:\Projects\video-test`; first real run: news · hi · Parler,
-uploaded). Windows notes: PyPI over IPv6 stalls on this network (both venvs have `zz_prefer_ipv4.pth`); Parler needs
-`sentencepiece==0.2.0` (protobuf < 5); the GTX 1050 runs Parler at ~6× realtime (≈ 50 min of voice per long video).
+uploaded). Windows note: PyPI over IPv6 stalls on this network (the venv has `zz_prefer_ipv4.pth`).
+
+**Voice = Supertonic 3 only (2026-12-26).** Chirp, Kokoro and Indic Parler were removed at the owner's request; notes below
+that mention them are history. `lib/supertonic.ts` (speaker, model download with a pinned sha256 → `assets/models/supertonic-3`,
+gitignored) + `py/tts_supertonic.py` (sherpa-onnx, CPU, 44.1 kHz, 8 steps, sentence by sentence with pauses, `<wav>.json` per
+finished line). One narrator for every video: speaker 0 at speed 1.0 (the sound the owner picked), `SUPERTONIC_SPEAKER` 0-9
+overrides, `npm run voice:samples` to compare. No engine fallback: a failed voice stage is retried once. Output varies a
+little per generation, so narration self-repair can re-speak lines. Old plans (`engine: kokoro`) still load. Model licence is
+OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOICE` in `lib/metadata.ts`, never remove it.
 
 **Self-defence layer (2026-11-15) — how runs survive without a human.**
 - `npm run doctor [-- --fix | --quick | --no-claude]` (`pipeline/lib/doctor.ts`): tools, disk, venvs, package imports,
-  GPU, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
+  voice test, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
   `daily` runs the quick checks first (preflight) and stops in seconds if the PC is not ready.
 - `daily` (`runStageResilient`, rules in `pipeline/lib/recovery.ts`, tested): stage output tail is classified —
   connection errors → retry after 30 s / 180 s; Claude usage limit → sleep until the reset time in the message
-  (+2 min, ≤ 3 waits), then continue; Parler voice fatal twice → run.json `voiceEngine` becomes kokoro
-  (`voiceFallback` = reason) and the run carries on. Everything else fails as before.
+  (+2 min, ≤ 3 waits), then continue; a failed
+  voice stage is retried once. Everything else fails as before.
 - Narration self-repair: after captions, lines under the floor (`CAPTION_FLOOR` hi 0.30 / en 0.50, env
-  `QA_CAPTION_FLOOR_HI|EN`) are deleted and re-spoken (Parler only — Kokoro is deterministic), max 2 rounds. Lines
+  `QA_CAPTION_FLOOR_HI|EN`) are deleted and re-spoken (max 2 rounds). Lines
   still under the floor become QA warning `narration`, which **blocks auto-publish** (upload stays private).
-- `tts_parler.py`: sentences < 3 words are joined to a neighbour, empty/silent generations retried 3×, every finished
+- `tts_supertonic.py`: one-word sentences are joined to a neighbour, empty/silent generations retried 3×, every finished
   WAV gets `<wav>.json` (hash|tuning) so a crash keeps the finished lines.
 - Run settings `skipUpload` / `autoPublish` live in run.json (resume keeps them; `--no-skip-upload`,
   `--no-auto-publish` clear them).
 - Python jobs run with `HF_HUB_OFFLINE=1` (models from the local cache; one automatic online retry if a file is
   missing). State files are written atomically (`lib/fsx.ts`); JSON readers accept a BOM.
-- Python versions are pinned: `py/constraints.txt`, `py/constraints-parler.txt` (pip `-c`), Parler by commit.
+- Python versions are pinned: `py/constraints.txt` (pip `-c`).
 - Render: `colorSpace: 'bt709'` (without it the MP4s are full-range yuvj420p and QA rejects them).
-- `npm test` (node:test via tsx, `tests/`): recovery rules, atomic writes, JSON extraction, timeline, Parler splitter.
+- `npm test` (node:test via tsx, `tests/`): recovery rules, atomic writes, JSON extraction, timeline, voice.
 - Dashboard on the phone: `DASHBOARD_LAN=1` + key link (docs/WINDOWS.md §10).
 
 **Channels, content types, languages (2026-11-15) — read this first.**
@@ -124,10 +131,9 @@ uploaded). Windows notes: PyPI over IPv6 stalls on this network (both venvs have
   disputed, imageIdeas, sources; zod + one fix retry). The planner writes only from it.
 - Narration: `docs/styles/narration.md` (writing for TTS: rhythm, pauses, cliffhangers) + `docs/styles/<type>.md` +
   `docs/styles/hindi.md` go into the planner prompt. Scenes have `pace` (slow 0.9× / normal / fast 1.08×; `PACE_SPEED`
-  in schema; part of the voice hash only when not normal). `py/tts_kokoro.py` synthesizes sentence by sentence with
+  in schema; part of the voice hash only when not normal). `py/tts_supertonic.py` synthesizes sentence by sentence with
   pauses (. । 0.32 s, ? ! 0.4 s, … 0.55 s). Plans need ≥ 3 paced scenes.
-- Hindi: Kokoro lang "h", voices hf_alpha / hf_beta / hm_omega / hm_psi (read Devanagari; verified by Whisper
-  round-trip). Narration must be all Devanagari (planner check). Captions: faster-whisper multilingual `small`
+- Hindi: Narration must be all Devanagari (planner check). Captions: faster-whisper multilingual `small`
   (WHISPER_MODEL_HI), alignment on a Devanagari consonant skeleton (marks/nukta/vowel signs dropped), digits as
   single tokens; caption warn threshold 45 % for hi (85 % en). Font fallback Hind (Devanagari) in `lib/fonts.ts`.
 - Images: providers per type (assets.ts): space NASA+Commons; history Commons (maps/portraits allowed via
@@ -239,7 +245,7 @@ Phase 4 (needs the `claude` CLI logged in; no other keys):
 - `stage:plan` (`pipeline/plan.ts`): prompt = scene-planner skill + SCENE_SCHEMA + CONTENT_RULES + topic + last 10
   runs (+ `data/insights.md` if present) → `claude -p` (tools: WebSearch, WebFetch, Read; `PLANNER_MODEL`,
   `PLANNER_EFFORT`) replies with JSON only. zod + `planProblems()` (25–60 scenes, 950–1600 words, shorts 30–60 s
-  estimated, known Kokoro voices, bar3d label lengths, stat params, …) → problems are sent back by resuming the same
+  estimated, the channel's voice, bar3d label lengths, stat params, …) → problems are sent back by resuming the same
   session (`--attempts`, default 3). Prompt and every reply kept in `runs/<date>/planner/`.
 - `lib/claude.ts` runs `claude -p --output-format json` (prompt on stdin; Windows goes through a shell for
   claude.cmd). Each call carries ~49k tokens of Claude Code context; one plan ≈ $3.4 at API list price, covered by a
@@ -251,7 +257,7 @@ Works today (no API keys needed):
 - `npm run render:live` → same script but every visual fetched live (`samples/live/plan.json`, queries only).
 - Stages (each takes `--plan <file>` or `--date YYYY-MM-DD`, reruns independently):
   `stage:assets` (NASA + Commons [+ Pexels/Pixabay if keys] → `assets/<scene>.*` + `assets/assets.json`; `--force`, `--strict`),
-  `stage:voice` (Kokoro → `audio/<key>.wav` + `audio/voice.json`; unchanged lines are cached, `--force` redoes all),
+  `stage:voice` (Supertonic → `audio/<key>.wav` + `audio/voice.json`; unchanged lines are cached, `--force` redoes all),
   `stage:captions` (faster-whisper → `captions.json` + `captions.qa.json`; `--model small.en`),
   `stage:music` (`assets/music/<mood>/` track, else synthesized pad; `--generate` forces synth),
   `stage:render` / `render` (`--only long|shorts|<id>`, `--frames a-b`).
@@ -260,23 +266,24 @@ Works today (no API keys needed):
 
 Python (`py/.venv`, Python 3.12, CPU only — no NVIDIA GPU on this PC):
 - Setup: `py -3.12 -m venv py/.venv` then `py/.venv/Scripts/python -m pip install -r py/requirements.txt`.
-  First run downloads Kokoro-82M (~330 MB) + whisper base.en (~145 MB) + spaCy en_core_web_sm; all cached after.
-- espeak-ng comes bundled via the `espeakng-loader` wheel (no MSI install needed); OOV words verified to phonemize.
+  First run downloads the voice (~130 MB) + whisper base.en (~145 MB); cached after. No PyTorch needed.
 - `frame_check.py`: OpenCV **4.x** (v5 dropped Haar/legacy APIs) with YuNet face + PP-OCRv3 text detectors
   (`assets/models/*.onnx`, auto-downloaded from opencv_zoo, MIT / Apache-2.0).
-- Speed here: TTS ~1.8x realtime (8 min script ≈ 5 min), whisper base.en ~1 s per clip.
+- Speed (M1 CPU): TTS ~3x realtime, whisper base.en ~1 s per clip.
 - `transcribe.py` decodes WAVs with soundfile, NOT PyAV: PyAV 17+ breaks faster-whisper 1.2.1's `decode_audio`.
 - Caption alignment compares spoken forms (num2words for digits/years, British→American -tre/-isation), so
   `captions.qa.json` match <85% means a real pronunciation/skip problem. Sample: 99.7% avg.
 
 Key implementation facts:
-- Pinned: remotion / @remotion/* 4.0.543, three 0.187, @react-three/fiber 9.8, react 19.3, zod 4, kokoro 0.9.4, faster-whisper 1.2.1.
+- Pinned: remotion / @remotion/* 4.0.543, three 0.187, @react-three/fiber 9.8, react 19.3, zod 4, sherpa-onnx 2.0.4, faster-whisper 1.2.1.
 - **plan.json is planner-only.** Stages write manifests (`audio/voice.json`, `audio/music.json`, `captions.json`);
   `pipeline/lib/run.ts#applyStageOutputs` merges them at render time and refuses stale audio (text/voice/speed changed).
 - **Paths** in plans/manifests are relative to the run dir (`assets/x.mp4`, `audio/s1.wav`). Render hard-links only the
   referenced files into `<runDir>/.render-public/` (Remotion's public dir).
 - Timing: `remotion/src/lib/timeline.ts` is the single source of truth. Scene length = 0.25 s lead + voice length +
   0.45 s tail + outgoing transition. Measured sync on the final MP4: median 0 ms, p90 100 ms caption-vs-voice.
+- Music cues: planner sets `scenes[].music` (off / low / normal / swell; gains + fades in `remotion/src/lib/music.ts`),
+  so music drops out or rises per scene; no cue = normal. New plans need ≥ 3 cued scenes.
 - Music: `components/MusicBed.tsx` ducks to `plan.music.volume` under speech and rises to ~2.2x in gaps; fades at edges.
   Final mix ≈ -17 LUFS integrated (YouTube normalizes to -14; consider loudnorm in Phase 6 QA).
 - Assets (`pipeline/assets.ts`, providers in `pipeline/providers/`): Pexels stopped issuing API keys and Pixabay

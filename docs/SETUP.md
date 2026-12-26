@@ -19,10 +19,10 @@ for Phases 1–3 (render, voice, captions, music, NASA/Wikimedia assets).
 |---|---|---|
 | **Git** | any recent | clone / commit |
 | **Node.js** | **20 or newer** (tested on 26.5; LTS 22/24 fine) | Remotion renderer + all pipeline stages (TypeScript via `tsx`) |
-| **Python** | **3.12** (3.10–3.12 work; **not 3.13+** — Kokoro requires < 3.13) | Kokoro TTS, faster-whisper, OpenCV checks |
+| **Python** | **3.12** (the version the pinned packages were tested with) | Supertonic voice, faster-whisper, OpenCV checks |
 | **FFmpeg + ffprobe** | 6 or 7 (tested 7.1) | placeholder media, music synthesis, clip cutting, probing |
 | Internet | — | first-run model downloads, Google Fonts at render time, NASA/Commons assets |
-| Disk | **~6 GB free** | node_modules ≈ 0.7 GB, Python venv ≈ 2 GB (PyTorch), models ≈ 0.6 GB, Remotion's Chrome ≈ 0.3 GB, plus runs/cache |
+| Disk | **~6 GB free** | node_modules ≈ 0.7 GB, Python venv ≈ 0.4 GB, models ≈ 0.6 GB, Remotion's Chrome ≈ 0.3 GB, plus runs/cache |
 | GPU | not required | everything runs on CPU (an NVIDIA GPU would only matter for optional FLUX images) |
 
 Optional: **Claude Code** (CLI or VS Code extension) — used from Phase 4 for script/plan generation (`claude -p`).
@@ -72,9 +72,8 @@ npm install
 ```powershell
 py -3.12 -m venv py\.venv
 py\.venv\Scripts\python -m pip install --upgrade pip
-py\.venv\Scripts\python -m pip install -r py\requirements.txt
+py\.venv\Scripts\python -m pip install -r py\requirements.txt -c py\constraints.txt
 ```
-- espeak-ng (for pronouncing unknown words) is **bundled** via the `espeakng-loader` wheel — no separate installer.
 - The pipeline finds the venv automatically at `py\.venv`. To use another Python, set `PYTHON=C:\path\to\python.exe`.
 
 ### 2.5 Config
@@ -127,9 +126,8 @@ npm install
 ```bash
 python3.12 -m venv py/.venv
 py/.venv/bin/python -m pip install --upgrade pip
-py/.venv/bin/python -m pip install -r py/requirements.txt
+py/.venv/bin/python -m pip install -r py/requirements.txt -c py/constraints.txt
 ```
-- espeak-ng is bundled via the `espeakng-loader` wheel (macOS arm64 + x86_64 wheels exist).
 - Intel Macs: pip may pick a slightly older `onnxruntime` (newest builds are Apple-Silicon only) — that's fine.
 - The pipeline finds `py/.venv/bin/python` automatically.
 
@@ -154,7 +152,7 @@ npm run validate -- --plan samples/plan.sample.json # plan schema OK (2 "warn" l
 ```bash
 npm run render:sample
 ```
-This runs: placeholder media → voice (Kokoro) → captions (Whisper) → music → render.
+This runs: placeholder media → voice (Supertonic 3) → captions (Whisper) → music → render.
 Output: `samples/out/long.mp4` + `samples/out/short-short1..3.mp4`.
 
 **The first run downloads (one time, then cached):**
@@ -162,8 +160,7 @@ Output: `samples/out/long.mp4` + `samples/out/short-short1..3.mp4`.
 | What | Size | Where it goes |
 |---|---|---|
 | Remotion's Chrome Headless Shell | ~130 MB | inside `node_modules` |
-| Kokoro-82M voice model | ~330 MB | Hugging Face cache (`~/.cache/huggingface`, Windows: `%USERPROFILE%\.cache\huggingface`) |
-| spaCy `en_core_web_sm` | ~13 MB | installed into `py/.venv` automatically |
+| Supertonic 3 voice model | ~130 MB | `assets/models/supertonic-3` (not in git) |
 | faster-whisper `base.en` | ~145 MB | Hugging Face cache |
 
 Expect ~10 minutes on a typical laptop CPU for the first full sample (renders ~4–5 min for the long video).
@@ -216,7 +213,6 @@ always describes what's done and what's next.
 | Symptom | Fix |
 |---|---|
 | `Python venv not found at py/.venv` | Create it (2.4 / 3.5) or set `PYTHON` to a Python 3.12 with the requirements installed. |
-| `pip` fails installing `kokoro` / `misaki` | You're on Python 3.13+. Use 3.12. |
 | `ffmpeg not found on PATH` | Install FFmpeg (2.1 / 3.2) and open a **new** terminal. `ffprobe` must also be on PATH. |
 | `AttributeError: module 'cv2' has no attribute ...` | OpenCV 5 got installed; `requirements.txt` pins `<5`: `python -m pip install "opencv-python-headless>=4.10,<5"`. |
 | Whisper error mentioning `metadata_errors` / PyAV | Already worked around in `py/transcribe.py` (decodes with soundfile). Make sure you have the current repo. |

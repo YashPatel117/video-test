@@ -43,7 +43,7 @@ test('classifyFailure: real problems are not retried', () => {
   for (const tail of [
     'qa: 5 error(s), 2 warning(s)\nqa failed: 5 QA error(s) — fix and re-render before uploading',
     'plan failed: no valid plan after 3 attempts — see runs/x/planner/',
-    "ValueError: Calling nonzero on 0d arrays is not allowed.\nvoice failed: py/tts_parler.py exited with code 1",
+    "ValueError: Calling nonzero on 0d arrays is not allowed.\nvoice failed: py/tts_supertonic.py exited with code 1",
     "ImportError: cannot import name 'runtime_version' from 'google.protobuf'",
   ])
     assert.equal(classifyFailure(tail).kind, 'fatal', tail);

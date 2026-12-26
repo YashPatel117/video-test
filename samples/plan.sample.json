@@ -19,8 +19,8 @@
     "thumbnailPrompt": "cinematic close-up of Saturn with faint fading rings, dark starfield, rim light, ultra detailed, 16:9"
   },
   "voice": {
-    "engine": "kokoro",
-    "voiceId": "af_heart",
+    "engine": "supertonic",
+    "voiceId": "supertonic-0",
     "speed": 1.0
   },
   "music": {

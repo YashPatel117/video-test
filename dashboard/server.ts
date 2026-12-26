@@ -253,7 +253,7 @@ function runState(key: string) {
       credits: assets.credits.length,
       items: Object.entries(assets.items).map(([scene, a]) => ({scene, kind: a.kind, file: a.file, provider: a.provider, author: a.author, query: a.query, ai: a.ai ?? false})),
     },
-    voice: voice && {voiceId: voice.voiceId, speed: voice.speed, lines: Object.keys(voice.items).length, totalSec: Object.values(voice.items).reduce((s, v) => s + v.durationSec, 0)},
+    voice: voice && {voiceId: voice.speaker ?? voice.voiceId, speed: voice.speed, lines: Object.keys(voice.items).length, totalSec: Object.values(voice.items).reduce((s, v) => s + v.durationSec, 0)},
     captions: capQa && {
       avg: capVals.reduce((s, v) => s + v.match, 0) / Math.max(1, capVals.length),
       low: Object.entries(capQa).filter(([, v]) => v.match < 0.85).map(([k, v]) => ({key: k, match: v.match})),
@@ -429,7 +429,6 @@ type ActionBody = {
   fresh?: boolean;
   skipUpload?: boolean;
   autoPublish?: boolean;
-  voiceEngine?: string;
   channel?: string;
   type?: string;
   lang?: string;
@@ -475,7 +474,7 @@ function action(body: ActionBody): {ok: boolean; message: string; run?: string} 
     if (!CONTENT_TYPES.includes(type) || !LANGS.includes(lang)) return {ok: false, message: 'bad content type / language'};
     let meta;
     try {
-      meta = createRun({channel: body.channel, contentType: type, lang, topicInput: body.topic, date: todayLocal(), voiceEngine: body.voiceEngine === 'parler' ? 'parler' : undefined});
+      meta = createRun({channel: body.channel, contentType: type, lang, topicInput: body.topic, date: todayLocal()});
     } catch (e) {
       return {ok: false, message: (e as Error).message};
     }

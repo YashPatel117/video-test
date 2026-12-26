@@ -15,17 +15,11 @@ import {extractJson, runClaude, type ClaudeOptions} from './lib/claude';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
 import {recentRuns} from './lib/history';
+import {defaultSpeaker, voiceIdOf} from './lib/supertonic';
 import {PALETTES, PlanSchema, countWords, lintPlan, type Plan} from './schema';
 import type {TopicFile} from './topic';
 import type {RunMeta} from './lib/runs';
 
-/** Kokoro-82M voices that sound good (grades A..C in the model card). */
-/** Kokoro-82M voices per language (grades from the model card; Hindi voices read Devanagari). */
-export const VOICES_BY_LANG: Record<string, string[]> = {
-  en: ['af_heart', 'af_bella', 'af_nicole', 'am_michael', 'am_fenrir', 'am_puck', 'bf_emma', 'bm_george', 'bm_fable'],
-  hi: ['hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi'],
-};
-export const VOICES = VOICES_BY_LANG.en;
 export const FORMATS = ['top-N', 'explainer', 'story', 'myth-vs-fact', 'comparison', 'timeline'];
 
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -46,8 +40,8 @@ export function planProblems(plan: Plan): string[] {
   if (words < 950 || words > 1600) p.push(`long video narration is ${words} words; need 1,000-1,500`);
   if (plan.long.title.length > 70) p.push(`long.title is ${plan.long.title.length} chars; max 70`);
   if (plan.shorts.length < 3 || plan.shorts.length > 4) p.push(`plan has ${plan.shorts.length} shorts; need 3-4`);
-  const voices = VOICES_BY_LANG[plan.language] ?? VOICES;
-  if (!voices.includes(plan.voice.voiceId)) p.push(`voice.voiceId "${plan.voice.voiceId}" is not one of ${voices.join(', ')} (language ${plan.language})`);
+  const voice = voiceIdOf(defaultSpeaker());
+  if (plan.voice.voiceId !== voice) p.push(`voice.voiceId is "${plan.voice.voiceId}"; it must be "${voice}"`);
   if (plan.language === 'hi') {
     const latin = plan.scenes.filter((s) => /[A-Za-z]{2,}/.test(s.narration)).map((s) => s.id);
     if (latin.length) p.push(`Hindi narration must be all Devanagari (write English names/terms in Devanagari) — Latin letters in: ${latin.slice(0, 10).join(', ')}`);
@@ -56,6 +50,9 @@ export function planProblems(plan: Plan): string[] {
   }
   const paced = plan.scenes.filter((s) => s.pace && s.pace !== 'normal').length;
   if (paced < 3) p.push(`only ${paced} scenes set "pace"; mark the hook, big reveals and the closing line "slow" and quick lists "fast" (see narration rules)`);
+  const cued = plan.scenes.filter((s) => s.music && s.music !== 'normal').length;
+  if (cued < 3) p.push(`only ${cued} scenes set "music"; use "off" or "low" for solemn or key lines and "swell" for the biggest moments`);
+  if (plan.scenes.length && plan.scenes.every((s) => s.music === 'off')) p.push('every scene has music "off"; keep music under most of the video');
   if (plan.format && !FORMATS.includes(plan.format)) p.push(`format "${plan.format}" is not one of ${FORMATS.join(', ')}`);
 
   let run = 1;
@@ -103,7 +100,6 @@ function buildPrompt(topic: TopicFile, meta: RunMeta, research: string | undefin
   const insightsFile = path.join(ROOT, 'data', 'insights.md');
   const insights = fs.existsSync(insightsFile) ? fs.readFileSync(insightsFile, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim() : '';
   const lastPalettes = recent.slice(0, 2).map((r) => r.palette).filter(Boolean);
-  const voices = VOICES_BY_LANG[meta.lang] ?? VOICES;
   const style = (f: string) => (fs.existsSync(path.join(ROOT, 'docs', 'styles', f)) ? read(`docs/styles/${f}`) : '');
   const src = topic.source;
 
@@ -134,8 +130,9 @@ ${meta.lang === 'hi' ? `\n# Hindi narration (docs/styles/hindi.md)\n${style('hin
 - ${research ? 'The research is done: use WebSearch / WebFetch only if a needed detail is missing from the fact sheet.' : 'Use WebSearch / WebFetch to verify key facts and numbers before using them (a few searches are enough).'} List the URLs you relied on in "sources".
 - "date" must be "${date}", "niche" must be "${topic.niche}", "contentType" must be "${meta.contentType}", "language" must be "${meta.lang}".
 - "format": one of ${FORMATS.join(', ')}.
-- voice.voiceId: one of ${voices.join(', ')}${meta.lang === 'hi' ? ' (hf_ female, hm_ male)' : ' (af_/am_ American, bf_/bm_ British)'}. voice.speed 0.95-1.1.
+- voice: exactly {"engine": "supertonic", "voiceId": "${voiceIdOf(defaultSpeaker())}", "speed": 1.0} (the channel's one narrator).
 - Set "pace" on scenes: "slow" for the hook, big reveals, solemn moments and the closing line; "fast" for quick lists; otherwise omit (normal).
+- Set "music" on scenes where the level should change: "off" (silence behind the voice: a shocking fact, a death, a quote, the beat before a reveal; 1-3 scenes in a row at most), "low" (dense explanations, numbers, sober news), "swell" (the reveal itself, a chapter opening, the closing line; 2-4 scenes in total). Omit it for normal. It applies to that scene only, and each short reuses its scenes' cues, so never build a short mostly from "off" scenes.
 - style.palette: one of ${PALETTES.join(', ')}${lastPalettes.length ? ` — not ${lastPalettes.join(' or ')} (used in the last runs)` : ''}.
 - 30-45 scenes; 1,100-1,400 narration words in total; every scene 3-10 s of speech (8-25 words).
 - Each short: 30-60 s total (hook + extraNarration + its scenes at ~2.6 words/s), 4-8 scenes, its own hook.

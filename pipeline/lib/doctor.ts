@@ -12,11 +12,12 @@ import {ROOT} from './cli';
 import {env} from './env';
 import {hfCached} from './python';
 import {channel} from './runs';
+import {MODEL_DIR, modelInstalled} from './supertonic';
 import {accessToken, useYoutubeChannel, youtubeConfigured} from './youtube';
 
 export type Level = 'ok' | 'warn' | 'error';
 export type Check = {name: string; level: Level; detail: string; fix?: string};
-export type Needs = {claude?: boolean; parler?: boolean; lang?: 'en' | 'hi'; upload?: boolean; channel?: string};
+export type Needs = {claude?: boolean; voice?: boolean; lang?: 'en' | 'hi'; upload?: boolean; channel?: string};
 
 const isWin = process.platform === 'win32';
 const venvPy = (name: string) => (isWin ? path.join(ROOT, 'py', name, 'Scripts', 'python.exe') : path.join(ROOT, 'py', name, 'bin', 'python'));
@@ -49,19 +50,14 @@ function disk(): Check {
 
 function models(needs: Needs): Check[] {
   const want: [string, string, boolean][] = [
-    ['hexgrad/Kokoro-82M', 'Kokoro voice', true],
     ['Systran/faster-whisper-base.en', 'Whisper (English captions)', needs.lang !== 'hi'],
     [`Systran/faster-whisper-${process.env.WHISPER_MODEL_HI || 'small'}`, 'Whisper (Hindi captions)', needs.lang !== 'en'],
-    ['ai4bharat/indic-parler-tts', 'Indic Parler voice', Boolean(needs.parler)],
-    ['google/flan-t5-large', 'Indic Parler text encoder', Boolean(needs.parler)],
   ];
-  return want
-    .filter(([, , needed]) => needed)
-    .map(([repo, label]) =>
-      hfCached(repo)
-        ? {name: `model: ${label}`, level: 'ok' as Level, detail: 'downloaded'}
-        : {name: `model: ${label}`, level: 'warn' as Level, detail: 'not downloaded yet — the first run will download it (needs a good connection)', fix: 'npm run doctor -- --fix'},
-    );
+  const check = (label: string, installed: boolean): Check =>
+    installed
+      ? {name: `model: ${label}`, level: 'ok', detail: 'downloaded'}
+      : {name: `model: ${label}`, level: 'warn', detail: 'not downloaded yet — the first run will download it (needs a good connection)', fix: 'npm run doctor -- --fix'};
+  return [...(needs.voice === false ? [] : [check('Supertonic voice', modelInstalled())]), ...want.filter(([, , needed]) => needed).map(([repo, label]) => check(label, hfCached(repo)))];
 }
 
 /** Seconds. Safe to run before every pipeline run. */
@@ -82,12 +78,6 @@ export function quickChecks(needs: Needs = {}): Check[] {
       ? {name: 'python (main)', level: 'ok', detail: 'py/.venv'}
       : {name: 'python (main)', level: 'error', detail: 'py/.venv missing', fix: 'docs/WINDOWS.md step 7'},
   );
-  if (needs.parler)
-    c.push(
-      fs.existsSync(venvPy('.venv-parler'))
-        ? {name: 'python (Parler)', level: 'ok', detail: 'py/.venv-parler'}
-        : {name: 'python (Parler)', level: 'error', detail: 'py/.venv-parler missing', fix: 'docs/WINDOWS.md step 8 — or start the run with the Kokoro voice'},
-    );
   if (needs.claude !== false) {
     const r = run(env('CLAUDE_BIN') ?? 'claude', ['--version'], {shell: isWin});
     c.push(r.ok ? {name: 'claude CLI', level: 'ok', detail: r.out.split('\n')[0].slice(0, 40)} : {name: 'claude CLI', level: 'error', detail: 'not found', fix: 'npm install -g @anthropic-ai/claude-code   then run: claude   and log in'});
@@ -113,6 +103,9 @@ function pyImport(venv: string, label: string, code: string, fix: string): Check
   return r.ok ? {name: label, level: 'ok', detail: last.slice(0, 90)} : {name: label, level: 'error', detail: last.slice(0, 160), fix};
 }
 
+/** Loads the voice model the way the voice stage does. */
+const VOICE_TEST = `import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'py'))}); from tts_supertonic import load; t = load(${JSON.stringify(MODEL_DIR)}); print('Supertonic 3 loads,', t.num_speakers, 'speakers')`;
+
 /** ~1-2 minutes: really loads things. `claude: false` skips the Claude login test (it uses a little quota). */
 export async function deepChecks(opts: {claude?: boolean} = {}): Promise<Check[]> {
   const c: Check[] = [];
@@ -120,24 +113,11 @@ export async function deepChecks(opts: {claude?: boolean} = {}): Promise<Check[]
     pyImport(
       '.venv',
       'python packages (main)',
-      "import kokoro, faster_whisper, cv2, torch, soundfile; print('kokoro, whisper, opencv', cv2.__version__, 'torch', torch.__version__)",
+      "import sherpa_onnx, faster_whisper, cv2, soundfile, num2words; print('supertonic (sherpa-onnx), whisper, opencv', cv2.__version__)",
       `${PIP('.venv')} install -r py/requirements.txt -c py/constraints.txt`,
     ),
   );
-  if (fs.existsSync(venvPy('.venv-parler'))) {
-    c.push(
-      pyImport(
-        '.venv-parler',
-        'python packages (Parler)',
-        // sentencepiece_model_pb2 is the import that broke with protobuf < 5 (sentencepiece 0.2.1+).
-        "import parler_tts, torch, soundfile; from sentencepiece import sentencepiece_model_pb2; print('parler ok, torch', torch.__version__)",
-        `${PIP('.venv-parler')} install -c py/constraints-parler.txt "sentencepiece==0.2.0" "protobuf<5"`,
-      ),
-    );
-    const gpu = pyImport('.venv-parler', 'GPU for the Parler voice', "import torch; assert torch.cuda.is_available(), 'CUDA not available'; print(torch.cuda.get_device_name(0), '-', (torch.zeros(2).cuda() + 1).device)", 'docs/WINDOWS.md step 8a (reinstall CUDA torch)');
-    // No GPU is not fatal: Parler also runs on the CPU, only much slower.
-    c.push(gpu.level === 'error' ? {...gpu, level: 'warn', detail: `${gpu.detail} — Parler will run on the CPU (very slow)`} : gpu);
-  }
+  if (modelInstalled()) c.push(pyImport('.venv', 'voice test', VOICE_TEST, `delete ${path.relative(ROOT, MODEL_DIR)} and run: npm run doctor -- --fix`));
   if (youtubeConfigured()) {
     try {
       const token = await accessToken();

@@ -1,6 +1,6 @@
 # Hindi narration (language = "hi")
 
-The Hindi voice (Kokoro `hf_alpha`, `hf_beta`, `hm_omega`, `hm_psi`) reads **Devanagari**. Write so it sounds like a
+The Hindi voice (Supertonic 3) reads **Devanagari**. Write so it sounds like a
 popular Hindi YouTube narrator, not a government circular.
 
 - **Energy:** sound like a popular Hindi storyteller / news explainer — lively, curious, a little dramatic. Short, punchy

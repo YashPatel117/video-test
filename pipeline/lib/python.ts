@@ -16,18 +16,6 @@ export function pythonExe(): string {
   );
 }
 
-/**
- * Runs py/<script> with a JSON job file and returns its JSON result.
- * stderr lines are streamed to `onLine` (progress / errors).
- */
-/** Separate venv for AI4Bharat Indic Parler-TTS (its pinned transformers would break the main venv). */
-export function parlerPython(): string {
-  const p = process.platform === 'win32' ? path.join(ROOT, 'py', '.venv-parler', 'Scripts', 'python.exe') : path.join(ROOT, 'py', '.venv-parler', 'bin', 'python');
-  if (!fs.existsSync(p))
-    throw new Error('Indic Parler-TTS is not installed: create py/.venv-parler (python3.12 -m venv py/.venv-parler, then pip install git+https://github.com/huggingface/parler-tts.git soundfile sentencepiece==0.2.0)');
-  return p;
-}
-
 /** Hugging Face cache folder (HF_HUB_CACHE / HF_HOME respected). */
 export function hfCacheDir(): string {
   if (process.env.HF_HUB_CACHE) return process.env.HF_HUB_CACHE;
@@ -51,9 +39,10 @@ const OFFLINE_MISS = /offline mode|HF_HUB_OFFLINE|outgoing traffic has been disa
  *
  * Models are used from the local cache without asking Hugging Face first (HF_HUB_OFFLINE=1): a run no longer
  * dies because huggingface.co dropped a connection. If a file turns out to be missing from the cache (a new
- * voice, a new model), the script is run once more with the network allowed, which downloads it.
+ * Whisper model), the script is run once more with the network allowed, which downloads it.
  */
-export async function runPythonJob<T>(script: string, job: unknown, onLine: (line: string) => void, python = pythonExe()): Promise<T> {
+export async function runPythonJob<T>(script: string, job: unknown, onLine: (line: string) => void): Promise<T> {
+  const python = pythonExe();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avc-'));
   const jobFile = path.join(dir, 'job.json');
   const resultFile = path.join(dir, 'result.json');

@@ -29,6 +29,7 @@
     "stage:qa": "tsx pipeline/qa.ts",
     "stage:upload": "tsx pipeline/upload.ts",
     "stage:learn": "tsx pipeline/learn.ts",
+    "voice:samples": "tsx pipeline/tools/voice-samples.ts",
     "insights": "tsx pipeline/learn.ts --insights",
     "daily": "tsx pipeline/daily.ts",
     "publish": "tsx pipeline/upload.ts --approve",

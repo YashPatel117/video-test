@@ -36,8 +36,10 @@ export const voiceHash = (text: string, voiceId: string, speed: number, pace: Pa
     .slice(0, 12);
 
 export type VoiceManifest = {
-  engine: 'kokoro' | 'parler';
-  /** Delivery tuning version (e.g. "hi-v2"); a different value re-synthesizes. */
+  engine: string;
+  /** The speaker really used (plans from before Supertonic carry other voiceIds). */
+  speaker?: string;
+  /** Delivery tuning version (e.g. "supertonic3-v1:0"); a different value re-synthesizes. */
   tuning?: string;
   voiceId: string;
   speed: number;

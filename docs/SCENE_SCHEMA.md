@@ -15,7 +15,7 @@ Produced by the `scene-planner` skill, validated with zod in `pipeline/schema.ts
     "thumbnailText": "2-4 words",
     "thumbnailPrompt": "image prompt for thumbnail background"
   },
-  "voice": { "engine": "kokoro", "voiceId": "af_heart", "speed": 1.0 },
+  "voice": { "engine": "supertonic", "voiceId": "supertonic-0", "speed": 1.0 },
   "music": { "mood": "ambient|epic|upbeat|mysterious", "volume": 0.12 },
   "scenes": [
     {
@@ -33,7 +33,8 @@ Produced by the `scene-planner` skill, validated with zod in `pipeline/schema.ts
         "motion": "zoom_in|zoom_out|pan_left|pan_right|parallax|none"
       },
       "transition": "cut|fade|slide|zoom|whip",
-      "sfx": "optional: whoosh|pop|riser"
+      "sfx": "optional: whoosh|pop|riser",
+      "music": "optional: off|low|normal|swell (music level under this scene, default normal)"
     }
   ],
   "shorts": [
