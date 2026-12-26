@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import {catalogueLines} from '../pipeline/lib/catalogue';
 import {loadPlan} from '../pipeline/lib/cli';
 import {longVideoResource} from '../pipeline/lib/metadata';
+import {translatedLines} from '../pipeline/lib/hindi';
 import {applyPlanPatch} from '../pipeline/lib/plan-patch';
 import {CONTENT_TYPES} from '../pipeline/lib/runs';
 import {nicheConfig} from '../pipeline/niches';
@@ -64,4 +65,10 @@ test('description: every credit a licence requires survives the 5,000-byte limit
   const desc = longVideoResource({...plan, long: {...plan.long, description: 'लंबा विवरण '.repeat(400)}}, {items, missing: [], credits: []}).snippet.description;
   assert.ok(Buffer.byteLength(desc) <= 5000);
   for (let i = 1; i < 40; i += 2) assert.ok(desc.includes(`?curid=${1000 + i}`), `credit ${i}`);
+});
+
+test('translatedLines: flags English sentence patterns, in either spelling of ज़, and leaves natural Hindi alone', () => {
+  const nukta = 'एक नज़रिए से, इसमें कुछ गलत भी नहीं।';
+  const lines = [nukta.normalize('NFC'), nukta.replace(/\u095B/g, '\u091C\u093C'), nukta.replace(/\u091C\u093C/g, '\u095B'), 'और सच कहें, तो इसमें बुराई भी क्या है?', 'असली बात तो पहली लाइन में ही छुपी है।'];
+  assert.deepEqual(translatedLines(lines.map((text, i) => ({id: `s${i}`, text}))).map((p) => p.slice(0, 2)), ['s0', 's1', 's2']);
 });

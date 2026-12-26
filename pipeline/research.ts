@@ -29,7 +29,9 @@ export const ResearchSchema = z.object({
   topic: z.string().min(1),
   angle: z.string().default(''),
   summary: z.string().min(1),
-  /** The narrative arc the video should follow (hook → context → turning points → payoff). */
+  /** Hindi runs: how Hindi media and speakers really name the key things. */
+  hindiTerms: z.array(z.object({term: z.string(), hindi: z.string()})).default([]),
+  /** English runs only: the narrative arc the video should follow (hook → context → turning points → payoff). */
   storyBeats: z.array(z.string()).default([]),
   keyFacts: z.array(z.object({fact: z.string(), source: Src})).min(5),
   timeline: z.array(z.object({date: z.string(), event: z.string(), source: Src.optional()})).default([]),
@@ -78,14 +80,14 @@ function prompt(topic: TopicFile, meta: RunMeta): string {
 ${choosing(topic) ? pickBlock(topic, meta) : `TOPIC: ${topic.topic}`}
 ${topic.angle && !choosing(topic) ? `ANGLE: ${topic.angle}\n` : ''}${src ? `STARTING POINT: ${src.title} (${src.url})\n` : ''}${topic.pickedBy === 'manual' ? 'The topic was typed by the channel owner as a scenario: work out the most interesting, accurate story it points to.\n' : ''}
 ${STYLE[contentType] ?? ''}
-The final video is narrated in ${lang === 'hi' ? 'Hindi for an Indian audience (still research in English; note what matters to Indian viewers)' : 'English'}.
+The final video is narrated in ${lang === 'hi' ? 'Hindi for an Indian audience. The writer plans the story in Hindi, so do NOT write a story: leave storyBeats empty and give bare facts, each with one concrete everyday detail where a source has it. Also look at Hindi reporting when it exists' : 'English'}.
 
 Reply with ONLY a JSON object (no markdown fences), all text in English:
 {
 ${choosing(topic) ? '  "pick": {"index": 0, "why": "1 sentence"},\n' : ''}  "topic": "short title of the story",
   "angle": "the specific question / story the video answers",
   "summary": "5-8 sentence factual summary",
-  "storyBeats": ["hook: the most surprising true moment", "context", "turning point 1", "...", "payoff / why it matters today"],
+${lang === 'hi' ? '  "storyBeats": [],\n  "hindiTerms": [{"term": "unemployment", "hindi": "बेरोज़गारी"}],   // 5-12 key words as Hindi speakers and Hindi media say them' : '  "storyBeats": ["hook: the most surprising true moment", "context", "turning point 1", "...", "payoff / why it matters today"],'}
   "keyFacts": [{"fact": "one verifiable fact", "source": "<url>"}],          // 12-25 facts
   "timeline": [{"date": "1453-05-29", "event": "...", "source": "<url>"}],
   "numbers": [{"value": "53 days", "label": "length of the siege", "source": "<url>"}],

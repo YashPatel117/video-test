@@ -103,6 +103,9 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   come back as a small patch (`lib/plan-patch.ts`), not a second full plan. Logs show tokens read / written per call.
 - Image catalogue (`lib/catalogue.ts` → `<run>/images.json`): research's imageIdeas are searched on Commons / The Met first; the
   planner picks exact photos by id (`visual.pick`, `query` = backup). Not for space.
+- Hindi scripts are planned in Hindi, not translated (owner's feedback 2026-12-26): research gives bare facts + `hindiTerms` (no
+  storyBeats), the planner never sees the English summary / angle, writes a Hindi `outline` first, follows `docs/styles/hindi.md`
+  (itself in Hindi), and `lib/hindi.ts` sends translated-sounding lines back in the correction round.
 - Content type `society` (ideas behind pop culture; `docs/styles/society.md`). News + society accept freely licensed photos of public
   figures and small press photos (≥ 560 px); images under 800 px, or tall ones in 16:9, are drawn as a framed print.
 

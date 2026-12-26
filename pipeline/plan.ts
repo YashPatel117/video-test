@@ -16,6 +16,7 @@ import {extractJson, runClaude, usageText, type ClaudeOptions} from './lib/claud
 import {applyPlanPatch} from './lib/plan-patch';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
+import {translatedLines} from './lib/hindi';
 import {recentRuns} from './lib/history';
 import {defaultSpeaker, voiceIdOf} from './lib/supertonic';
 import {PALETTES, PlanSchema, countWords, lintPlan, type Plan} from './schema';
@@ -48,6 +49,7 @@ export function planProblems(plan: Plan): string[] {
     const latin = plan.scenes.filter((s) => /[A-Za-z]{2,}/.test(s.narration)).map((s) => s.id);
     if (latin.length) p.push(`Hindi narration must be all Devanagari (write English names/terms in Devanagari) — Latin letters in: ${latin.slice(0, 10).join(', ')}`);
     const noDeva = plan.scenes.filter((s) => !/[\u0900-\u097F]/.test(s.narration)).map((s) => s.id);
+    p.push(...translatedLines([...plan.scenes.map((s) => ({id: s.id, text: s.narration})), ...plan.shorts.flatMap((s) => [{id: `${s.id} hook`, text: s.hook}, {id: `${s.id} extraNarration`, text: s.extraNarration ?? ''}])]));
     if (noDeva.length) p.push(`scenes without Hindi narration: ${noDeva.slice(0, 10).join(', ')}`);
   }
   const paced = plan.scenes.filter((s) => s.pace && s.pace !== 'normal').length;
@@ -97,8 +99,11 @@ export function planProblems(plan: Plan): string[] {
 }
 
 /** The fact sheet without what the planner does not need (image searches became the catalogue). */
-function factSheet(raw: string): string {
-  const {imageIdeas: _i, pick: _p, sources, ...r} = JSON.parse(raw) as Record<string, unknown> & {sources?: {url: string}[]};
+function factSheet(raw: string, hi: boolean): string {
+  const {imageIdeas: _i, pick: _p, sources, ...all} = JSON.parse(raw) as Record<string, unknown> & {sources?: {url: string}[]};
+  // Hindi: no English prose to translate, only facts. The story is planned in Hindi (docs/styles/hindi.md).
+  const {summary: _s, storyBeats: _b, angle: _a, ...facts} = all;
+  const r = hi ? facts : all;
   return JSON.stringify({...r, sources: (sources ?? []).map((s) => s.url)});
 }
 
@@ -119,14 +124,14 @@ ${style(`${meta.contentType}.md`)}
 ${hi ? `\n${style('hindi.md')}\n` : ''}
 # This run
 - "date": "${meta.date}", "niche": "${topic.niche}", "contentType": "${meta.contentType}", "language": "${meta.lang}"${hi ? ' (narration, hooks, on-screen text, titles in Hindi; visual.query in English)' : ''}
-- topic: ${topic.topic}${topic.angle ? `\n- angle: ${topic.angle}` : ''}${meta.topicMode === 'manual' ? `\n- the channel owner asked for: "${meta.topicInput}"` : ''}
+- topic: ${topic.topic}${topic.angle && !hi ? `\n- angle: ${topic.angle}` : ''}${meta.topicMode === 'manual' ? `\n- the channel owner asked for: "${meta.topicInput}"` : ''}
 - voice: exactly {"engine": "supertonic", "voiceId": "${voiceIdOf(defaultSpeaker())}", "speed": 1.0}
 - palette: one of ${PALETTES.join(', ')}${lastPalettes.length ? `, not ${lastPalettes.join(' or ')}` : ''}
 - recent videos to differ from: ${recent.length ? recent.map((r) => `"${r.title}" (${r.format ?? '?'}, ${r.captionStyle}, ${r.musicMood})`).join('; ') : 'none yet'}
 ${insights ? `\n${insights}\nApply it only if it fits this video; say what the plan tests in "experiment".\n` : ''}
-${research ? `# Fact sheet (the only source of facts; "disputed" items must be attributed or left out)\n${factSheet(research)}` : '# No fact sheet\nVerify key facts with a few web searches and list the URLs in "sources".'}
+${research ? `# Fact sheet (the only source of facts; "disputed" items must be attributed or left out)\n${factSheet(research, hi)}` : '# No fact sheet\nVerify key facts with a few web searches and list the URLs in "sources".'}
 ${images ? `\n# Image catalogue (id | title | size). Real, licence-checked. Use ids in visual.pick\n${images}\n` : ''}
-Reply with ONLY the plan JSON object.`;
+${hi ? 'The FIRST key of the JSON is "outline": 8-12 lines in Hindi telling the whole story to a friend, written before any scene. Then write the scenes from the outline, in Hindi, never from the English fact sheet wording.\n' : ''}Reply with ONLY the plan JSON object.`;
 }
 
 type Attempt = {plan?: Plan; raw?: unknown; problems: string[]};
