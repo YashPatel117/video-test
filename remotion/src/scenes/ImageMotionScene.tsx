@@ -24,7 +24,37 @@ export const ImageMotionScene: React.FC<SceneProps> = ({seg, format, palette, in
   const motion = visual.motion;
   let content: React.ReactNode;
 
-  if (motion === 'parallax') {
+  // A photo too small to fill the frame, or a tall one in a wide frame (heads get cut off), is shown whole, as a framed print.
+  const ownPortrait = format === 'portrait' && Boolean(visual.srcPortrait);
+  const framed = !ownPortrait && visual.aspect !== undefined && (visual.small || (format === 'landscape' && visual.aspect < 1.2));
+
+  if (framed) {
+    const [boxW, boxH] = format === 'landscape' ? [1240, 800] : [960, 1080];
+    const w = Math.min(boxW, boxH * visual.aspect!);
+    const dir = index % 2 ? 1 : -1;
+    content = (
+      <>
+        <AbsoluteFill style={{transform: `scale(${1.3 + t * 0.1})`, filter: 'blur(34px) brightness(0.42) saturate(1.25)'}}>
+          <Img src={src} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+        </AbsoluteFill>
+        <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center', paddingBottom: format === 'landscape' ? 70 : 260}}>
+          <div
+            style={{
+              width: w,
+              aspectRatio: `${visual.aspect}`,
+              padding: 12,
+              boxSizing: 'content-box',
+              background: '#f6f3ec',
+              boxShadow: '0 40px 110px rgba(0,0,0,0.65)',
+              transform: `translateX(${(t - 0.5) * 26 * dir}px) rotate(${dir * (1.3 - t * 0.8)}deg) scale(${0.97 + t * 0.06})`,
+            }}
+          >
+            <Img src={src} style={{display: 'block', width: '100%', height: '100%', objectFit: 'cover'}} />
+          </div>
+        </AbsoluteFill>
+      </>
+    );
+  } else if (motion === 'parallax') {
     const fgW = format === 'landscape' ? 74 : 88;
     content = (
       <>

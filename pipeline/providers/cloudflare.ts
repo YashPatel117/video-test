@@ -33,7 +33,7 @@ export function fallbackPrompt(contentType: string, query: string, narration: st
   const style =
     contentType === 'history'
       ? 'historical illustration in the style of a detailed oil painting, period-accurate clothing and architecture, dramatic natural light'
-      : contentType === 'news'
+      : contentType === 'news' || contentType === 'society'
         ? 'clean editorial illustration, flat shapes, muted colors, symbolic, no text, no real people, not photorealistic'
         : 'cinematic space illustration, realistic lighting, deep blacks';
   return `${query}. ${narration.slice(0, 300)}. ${style}. 16:9 composition, no text, no watermark.`;

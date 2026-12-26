@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {writeJsonAtomic} from './fsx';
 
-export const CONTENT_TYPES = ['space', 'history', 'news'] as const;
+export const CONTENT_TYPES = ['space', 'history', 'news', 'society'] as const;
 export type ContentType = (typeof CONTENT_TYPES)[number];
 export const LANGS = ['en', 'hi'] as const;
 export type Lang = (typeof LANGS)[number];
@@ -41,7 +41,7 @@ const CHANNELS_FILE = path.join(ROOT, 'data', 'channels.json');
 export function channels(): {default: string; list: Channel[]} {
   const raw = fs.existsSync(CHANNELS_FILE)
     ? (JSON.parse(fs.readFileSync(CHANNELS_FILE, 'utf8')) as {default: string; channels: Record<string, Omit<Channel, 'id'>>})
-    : {default: 'main', channels: {main: {name: 'Orbit Notes', youtube: 'YT', contentTypes: [...CONTENT_TYPES], languages: [...LANGS]}}};
+    : {default: 'main', channels: {main: {name: 'Breaking Nautanki', youtube: 'YT', contentTypes: [...CONTENT_TYPES], languages: [...LANGS]}}};
   return {default: raw.default, list: Object.entries(raw.channels).map(([id, c]) => ({id, ...c}))};
 }
 

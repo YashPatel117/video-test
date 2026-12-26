@@ -8,7 +8,7 @@ import {LongVideo, Short, calcLong, calcShort, type VideoProps} from './composit
 import './lib/fonts';
 
 // Default props let the Studio preview the sample plan; renders always pass inputProps.
-const defaultProps: VideoProps = {plan: samplePlan as PlanInput, brandName: 'Orbit Notes'};
+const defaultProps: VideoProps = {plan: samplePlan as PlanInput, brandName: 'Breaking Nautanki'};
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -33,7 +33,7 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={defaultProps}
         calculateMetadata={calcShort}
       />
-      <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{plan: samplePlan as PlanInput, brandName: 'Orbit Notes'}} />
+      <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{plan: samplePlan as PlanInput, brandName: 'Breaking Nautanki'}} />
     </>
   );
 };

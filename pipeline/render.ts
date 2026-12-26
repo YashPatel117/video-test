@@ -25,7 +25,11 @@ import {ROOT, createLogger, parseArgs, referencedFiles, resolvePlanPath} from '.
 import {normalizeLoudness} from './lib/media';
 import {writeRenderProgress, type RenderJobProgress} from './lib/status';
 import {loadForRender, stagePublicDir} from './lib/run';
+import {channel, readRunMeta} from './lib/runs';
 import type {Plan} from './schema';
+
+/** The name on the video: the run's channel in data/channels.json (sample plans: the default channel). */
+const brandFor = (dir: string) => channel(fs.existsSync(path.join(dir, 'run.json')) ? readRunMeta(dir).channel : undefined).name;
 
 /**
  * Background for the thumbnail: a still of the first hook/intro asset (images preferred),
@@ -104,7 +108,7 @@ async function main() {
   const concurrencyArg = typeof args.concurrency === 'string' ? args.concurrency : process.env.RENDER_CONCURRENCY;
   const concurrency = concurrencyArg ? (concurrencyArg.endsWith('%') ? concurrencyArg : Number(concurrencyArg)) : null;
   const frameRange = typeof args.frames === 'string' ? (args.frames.split('-').map(Number) as [number, number]) : undefined;
-  const brandName = process.env.CHANNEL_NAME || 'Orbit Notes';
+  const brandName = brandFor(planDir);
 
   // Live progress for the dashboard (runs/<date>/render-progress.json).
   const progress: RenderJobProgress[] = jobs.map((j) => ({

@@ -94,6 +94,18 @@ overrides, `npm run voice:samples` to compare. No engine fallback: a failed voic
 little per generation, so narration self-repair can re-speak lines. Old plans (`engine: kokoro`) still load. Model licence is
 OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOICE` in `lib/metadata.ts`, never remove it.
 
+**Fewer, leaner agents + society videos (2026-12-26).**
+- `lib/claude.ts` runs every `claude -p` without Claude Code's own prompt, CLAUDE.md, skills, settings and MCP servers
+  (`LEAN`): ~0.5k tokens of overhead per turn instead of ~19k (24k with web tools). So prompts must be self-contained.
+- The topic stage makes no Claude call; `research` chooses among topic.json's candidates and researches the choice in one call.
+- The planner has no web tools when research.json exists, reads ONE rulebook (`.claude/skills/scene-planner/SKILL.md`, which
+  replaces SCENE_SCHEMA / CONTENT_RULES / the sample plan in the prompt: keep it in step with `schema.ts`), and corrections
+  come back as a small patch (`lib/plan-patch.ts`), not a second full plan. Logs show tokens read / written per call.
+- Image catalogue (`lib/catalogue.ts` → `<run>/images.json`): research's imageIdeas are searched on Commons / The Met first; the
+  planner picks exact photos by id (`visual.pick`, `query` = backup). Not for space.
+- Content type `society` (ideas behind pop culture; `docs/styles/society.md`). News + society accept freely licensed photos of public
+  figures and small press photos (≥ 560 px); images under 800 px, or tall ones in 16:9, are drawn as a framed print.
+
 **Self-defence layer (2026-11-15) — how runs survive without a human.**
 - `npm run doctor [-- --fix | --quick | --no-claude]` (`pipeline/lib/doctor.ts`): tools, disk, venvs, package imports,
   voice test, model cache, Claude + YouTube login; prints the fix command per problem; `--fix` downloads missing models.
@@ -121,7 +133,7 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   `runs/<channel>/<YYYY-MM-DD>-<type>-<lang>[-N]/` with `run.json` (`lib/runs.ts`). Run key: `main/2026-11-15-history-hi`.
   Every stage takes `--run <key>` (or `--plan`; `--date D` still resolves when that day has exactly one run).
   Channels: `data/channels.json` (only `main` for now; `youtube` = credentials prefix, e.g. YT → YT_CLIENT_ID…).
-- Content types `space | history | news`, languages `en | hi`. No schedule — the owner starts runs manually:
+- Content types `space | history | news | society`, languages `en | hi`. No schedule — the owner starts runs manually:
   `npm run daily -- --type history --lang hi [--topic "scenario"] [--skip-upload]` or dashboard "+ new run".
 - Topic: auto (per-type sources + pick rules in `pipeline/niches.ts`: space = NASA/ScienceDaily/Reddit/Trends;
   history = Wikipedia "On this day" REST + Reddit + Trends; news = Google News RSS en-IN / hi-IN / world + Trends
@@ -298,6 +310,7 @@ Key implementation facts:
 - In Three.js templates never `useMemo` on arrays rebuilt per render (textures were recreated every frame → missing labels).
 - Render warns if a short is outside 30-60 s or the long video outside 6-10 min.
 
+- Captions: the active word is highlighted only, never scaled or moved (owner's choice, 2026-12-26).
 - `onScreenText` emphasis `*word*` works in headlines (also inside quotes/punctuation) and in lower thirds.
 - `render --frames` writes to the normal `out/` files — don't use it on a run whose videos you want to keep.
 

@@ -170,3 +170,17 @@ export async function setPrivacy(videoId: string, privacyStatus: 'private' | 'un
   });
   if (!res.ok) throw await apiError(res);
 }
+
+/** Replaces only the description; title, tags, category and languages are read first and sent back unchanged. */
+export async function setDescription(videoId: string, description: string): Promise<void> {
+  const get = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${encodeURIComponent(videoId)}`, {headers: {Authorization: `Bearer ${await accessToken()}`}});
+  if (!get.ok) throw await apiError(get);
+  const item = ((await get.json()) as {items?: {snippet: Record<string, unknown>}[]}).items?.[0];
+  if (!item) throw new Error(`video ${videoId} not found`);
+  const res = await fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet', {
+    method: 'PUT',
+    headers: {Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({id: videoId, snippet: {...pick(item.snippet, ['title', 'tags', 'categoryId', 'defaultLanguage', 'defaultAudioLanguage']), description}}),
+  });
+  if (!res.ok) throw await apiError(res);
+}

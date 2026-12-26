@@ -5,7 +5,7 @@ export type Agent = {stage: Stage; name: string; step: number; role: string; pac
 /** The factory floor: a 3x3 snake of rooms, one robot per pipeline stage. */
 export const AGENTS: Agent[] = [
   {stage: 'topic', name: 'SCOUT', step: 1, role: 'scans trends / news / anniversaries, picks the story', packet: 'topic', gx: 0, gy: 0},
-  {stage: 'research', name: 'RESEARCHER', step: 2, role: 'reads 5-10 sources, builds the fact sheet', packet: 'facts', gx: 1, gy: 0},
+  {stage: 'research', name: 'RESEARCHER', step: 2, role: 'picks the story, reads sources, builds the fact sheet + image list', packet: 'facts', gx: 1, gy: 0},
   {stage: 'plan', name: 'WRITER', step: 3, role: 'writes the narration + scene plan from the facts', packet: 'plan.json', gx: 2, gy: 0},
   {stage: 'assets', name: 'COLLECTOR', step: 4, role: 'finds images & footage (archives, AI fallback)', packet: 'assets', gx: 3, gy: 0},
   {stage: 'voice', name: 'NARRATOR', step: 5, role: 'speaks every line (Supertonic 3)', packet: 'voice.wav', gx: 3, gy: 1},

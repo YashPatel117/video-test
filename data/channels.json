@@ -2,12 +2,13 @@
   "default": "main",
   "channels": {
     "main": {
-      "name": "Nuvantar",
+      "name": "Breaking Nautanki",
       "youtube": "YT",
       "contentTypes": [
         "space",
         "history",
-        "news"
+        "news",
+        "society"
       ],
       "languages": [
         "en",

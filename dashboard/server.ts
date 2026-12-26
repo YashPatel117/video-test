@@ -391,7 +391,7 @@ function system() {
         notify: set('NOTIFY_URL'),
         youtubeApiKey: set('YT_API_KEY'),
       },
-      channel: env('CHANNEL_NAME') ?? 'Orbit Notes',
+      channel: channel().name,
       commentPermission: commentPerm,
       comments: commentsSummary(),
       globalJobs: Object.fromEntries([...jobs].filter(([k]) => k.startsWith('__'))),

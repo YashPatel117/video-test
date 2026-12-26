@@ -15,6 +15,7 @@ const KICKER: Record<string, string> = {
   outro: 'The takeaway',
   cta: 'Before you go',
 };
+const KICKER_HI: typeof KICKER = {hook: '', intro: 'सवाल', point: 'मुख्य बात', stat: 'आँकड़े', story: 'कहानी', outro: 'निचोड़', cta: 'जाने से पहले'};
 
 /** Kinetic typography over an animated gradient backdrop. */
 export const TextScene: React.FC<SceneProps> = ({seg, format, palette, index}) => {
@@ -34,7 +35,7 @@ export const TextScene: React.FC<SceneProps> = ({seg, format, palette, index}) =
   const flash = isHook ? interpolate(frame, [0, 2, 9], [0, 0.3, 0], {extrapolateRight: 'clamp'}) : 0;
   const line = spring({frame: frame - 4, fps, config: {damping: 200}});
   const drift = interpolate(frame, [0, seg.durationInFrames], [1, 1.06]);
-  const kicker = isHook || isOutro ? '' : KICKER[seg.role] ?? '';
+  const kicker = isHook || isOutro ? '' : (/[\u0900-\u097F]/.test(seg.narration) ? KICKER_HI : KICKER)[seg.role] ?? '';
 
   return (
     <AbsoluteFill>
@@ -53,7 +54,7 @@ export const TextScene: React.FC<SceneProps> = ({seg, format, palette, index}) =
               fontFamily: FONTS.body,
               fontWeight: 800,
               fontSize: portrait ? 30 : 26,
-              letterSpacing: '0.3em',
+              letterSpacing: /[\u0900-\u097F]/.test(kicker) ? 0 : '0.3em',
               textTransform: 'uppercase',
               color: palette.accent,
               marginBottom: 36,

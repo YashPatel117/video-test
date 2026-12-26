@@ -57,6 +57,9 @@ export type AssetItem = {
   pageUrl: string;
   author: string;
   query: string;
+  /** Pixel size of `file` (images). */
+  width?: number;
+  height?: number;
   /** Video only: start playback here (skips intro bumpers). */
   startSec?: number;
   /** True for locally generated AI images (needs platform AI disclosure). */
@@ -128,6 +131,7 @@ export function applyStageOutputs(plan: Plan, runDir: string, warn: (m: string) 
       s.visual.src = a.file;
       if (a.filePortrait) s.visual.srcPortrait = a.filePortrait;
       if (a.startSec) s.visual.startSec = a.startSec;
+      if (a.kind === 'image' && a.width && a.height) Object.assign(s.visual, {aspect: a.width / a.height, small: Math.min(a.width, a.height) < 800});
       s.visual.credit = a.ai ? 'AI-generated (FLUX.1 schnell)' : `${a.author} / ${a.provider}`;
       // A stock_video scene that only found a photo is shown as an animated still.
       if (a.kind === 'image' && s.visual.type === 'stock_video') s.visual.type = 'stock_image';

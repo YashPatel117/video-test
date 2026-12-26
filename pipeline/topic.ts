@@ -6,26 +6,22 @@
  * Reddit top-of-day RSS for niche subs. Plus YouTube mostPopular (Science & Tech)
  * when YT_API_KEY is set. Feeds are configured per niche in pipeline/niches.ts.
  *
- * The pick is made by `claude -p` (no tools) from the top candidates — it judges
- * which story makes a strong, factual, evergreen-ish explainer. Falls back to the
- * highest score (then an evergreen idea) if Claude is unavailable.
+ * No Claude call here: the research stage picks from the top candidates and researches the choice in one call.
  *
  * The run's content type (run.json) chooses the sources + pick rules (pipeline/niches.ts). Manual runs (topicInput in
  * run.json, or --topic) skip the feeds: the typed scenario becomes the topic and the research stage digs in.
  *
- * Usage: npm run stage:topic -- --run <channel>/<id> [--topic "manual topic"] [--force] [--no-llm]
- * Env:   YT_API_KEY (optional), TOPIC_MODEL (default sonnet)
+ * Usage: npm run stage:topic -- --run <channel>/<id> [--topic "manual topic"] [--force]
+ * Env:   YT_API_KEY (optional)
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {extractJson, runClaude} from './lib/claude';
 import {createLogger, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
 import {fetchFeed, type FeedItem} from './lib/feeds';
-import {findRepeat, recentRuns, similarity} from './lib/history';
+import {findRepeat, similarity} from './lib/history';
 import {getJson} from './lib/http';
 import {keywordHits, nicheConfig, type NicheConfig} from './niches';
-import type {RunMeta} from './lib/runs';
 
 export type Candidate = {
   title: string;
@@ -164,46 +160,6 @@ function cluster(cands: Candidate[]): Candidate[] {
   return kept.sort((a, b) => b.score - a.score);
 }
 
-type Pick = {index: number; topic: string; angle: string; why: string};
-
-/** What the learning loop found so far (data/insights.md), trimmed for the pick prompt. */
-function insightsBrief(): string {
-  const f = path.join(process.cwd(), 'data', 'insights.md');
-  if (!fs.existsSync(f)) return '';
-  const md = fs.readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 2500);
-  return `What our analytics say so far (use it, but it may be low-confidence):\n${md}\n\n`;
-}
-
-async function pickWithClaude(cfg: NicheConfig, meta: RunMeta, cands: Candidate[]): Promise<Pick> {
-  const recent = recentRuns(15, meta.id, {channel: meta.channel, contentType: meta.contentType});
-  const audience = meta.lang === 'hi' ? 'The video will be narrated in Hindi for an Indian audience — prefer stories that matter to Indian viewers (world stories are fine if Indians care about them).' : 'The video is in English for a global audience (India is a big part of it).';
-  const list = cands
-    .map((c, i) => `${i}. [${c.source}${c.alsoIn ? ` +${c.alsoIn.length} more` : ''}] ${c.title}${c.summary ? `\n   ${c.summary}` : ''}`)
-    .join('\n');
-  const prompt = `You choose today's video topic for a faceless YouTube channel. Content type: ${meta.contentType} — ${cfg.label}.
-The video is a 6-10 minute narrated video plus 3-4 Shorts, made from public-domain / Creative-Commons images, footage, maps, 3D renders and graphics.
-${audience}
-
-Pick the ONE candidate that makes the best video:
-${cfg.pickRules}
-- not a repeat of a recent video (below)
-
-${insightsBrief()}Recent videos (do not repeat these topics):
-${recent.length ? recent.map((r) => `- ${r.date}: ${r.title} (${r.topic})`).join('\n') : '- none yet'}
-
-Candidates:
-${list}
-
-Reply with ONLY a JSON object, no prose:
-{"index": <candidate number>, "topic": "<what the video is about, <= 90 chars, in English>", "angle": "<the specific question/story the video answers, 1 sentence>", "why": "<1 sentence>"}`;
-  const res = await runClaude(prompt, {tools: [], model: env('TOPIC_MODEL') ?? 'sonnet', timeoutMs: 5 * 60_000});
-  const p = extractJson(res.text) as Partial<Pick>;
-  if (typeof p.index !== 'number' || !cands[p.index] || typeof p.topic !== 'string' || !p.topic.trim()) {
-    throw new Error(`unexpected pick: ${res.text.slice(0, 300)}`);
-  }
-  return {index: p.index, topic: p.topic.trim(), angle: String(p.angle ?? '').trim(), why: String(p.why ?? '').trim()};
-}
-
 async function main() {
   const args = parseArgs();
   const {date, runDir, meta} = resolveRun(args);
@@ -237,15 +193,8 @@ async function main() {
     base.candidates = top;
     log.info(`topic: ${raw.length} on-niche items → ${fresh.length} distinct new stories`);
 
-    if (top.length && !args['no-llm']) {
-      try {
-        const p = await pickWithClaude(cfg, meta, top);
-        result = {...base, topic: p.topic, angle: p.angle, why: p.why, pickedBy: 'claude', source: top[p.index]};
-      } catch (e) {
-        log.warn(`topic: Claude pick failed (${(e as Error).message.slice(0, 200)}); using top score`);
-      }
-    }
-    result ??= top.length
+    // The best-scored story is only a placeholder: the research stage chooses among the candidates in the same call.
+    result = top.length
       ? {...base, topic: top[0].title, angle: '', why: `highest score (${top[0].score})`, pickedBy: 'score', source: top[0]}
       : (() => {
           const idea = cfg.evergreen.find((t) => !findRepeat(t, 365, 0.6, meta.contentType)) ?? cfg.evergreen[0];

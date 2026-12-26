@@ -12,13 +12,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {z} from 'zod';
-import {extractJson, runClaude} from './lib/claude';
+import {extractJson, runClaude, usageText} from './lib/claude';
 import {ROOT, createLogger, parseArgs, resolveRun} from './lib/cli';
+import {buildCatalogue, cataloguePath} from './lib/catalogue';
 import {env} from './lib/env';
+import {writeJsonAtomic} from './lib/fsx';
+import {findRepeat, recentRuns} from './lib/history';
+import type {RunMeta} from './lib/runs';
+import {nicheConfig} from './niches';
 import type {TopicFile} from './topic';
 
 const Src = z.string().min(1);
 export const ResearchSchema = z.object({
+  /** Auto topics: which candidate was chosen (index in topic.json) and why. */
+  pick: z.object({index: z.number().int(), why: z.string().default('')}).optional(),
   topic: z.string().min(1),
   angle: z.string().default(''),
   summary: z.string().min(1),
@@ -45,20 +52,37 @@ const STYLE: Record<string, string> = {
     'Use the latest reports from at least 3 independent, reputable outlets (wire services, major newspapers, official statements) ' +
     'published in the last few days; note publication dates. Separate confirmed facts from claims ("X said…"). ' +
     'Put anything unconfirmed or disputed in "disputed". Include the background needed to understand it and what happens next.',
+  society:
+    'Three strands: (1) the phenomenon now: what it is, audience, money, format design, latest news, with dates; (2) the idea: the original ' +
+    'text or thinker, exact wording, date and context, and what scholars say it did NOT mean; (3) the comparison: official or reputable data ' +
+    'on real public issues, with year. Also find the best defence of the phenomenon. Mark opinion as opinion. No gossip or private lives.',
 };
 
-function prompt(topic: TopicFile, contentType: string, lang: string): string {
-  const src = topic.source;
-  return `Research this ${contentType} video topic thoroughly with WebSearch and WebFetch (read 5-10 good sources; open the pages, do not rely on snippets).
+/** Auto runs: this one call also chooses the story, so no separate topic agent is needed. */
+function pickBlock(topic: TopicFile, meta: RunMeta): string {
+  const recent = recentRuns(12, meta.id, {channel: meta.channel, contentType: meta.contentType});
+  return `STEP 1. Choose ONE story from the candidates for a faceless channel (${nicheConfig(meta.contentType).label}):
+${nicheConfig(meta.contentType).pickRules}
+- not a repeat of: ${recent.length ? recent.map((r) => r.title).join(' · ') : 'nothing yet'}
+${topic.candidates.slice(0, 20).map((c, i) => `${i}. [${c.source}] ${c.title}`).join('\n')}
+Put your choice in "pick". STEP 2. Research that story.`;
+}
 
-TOPIC: ${topic.topic}
-${topic.angle ? `ANGLE: ${topic.angle}\n` : ''}${src ? `STARTING POINT: ${src.title} (${src.url})\n` : ''}${topic.pickedBy === 'manual' ? 'The topic was typed by the channel owner as a scenario: work out the most interesting, accurate story it points to.\n' : ''}
+const choosing = (t: TopicFile) => t.pickedBy === 'score' && t.candidates.length > 1;
+
+function prompt(topic: TopicFile, meta: RunMeta): string {
+  const {contentType, lang} = meta;
+  const src = choosing(topic) ? undefined : topic.source;
+  return `Research a ${contentType} video topic with WebSearch and WebFetch. Be economical: at most 6 searches and 6 page reads; open the pages that matter, do not rely on snippets for numbers or quotes.
+
+${choosing(topic) ? pickBlock(topic, meta) : `TOPIC: ${topic.topic}`}
+${topic.angle && !choosing(topic) ? `ANGLE: ${topic.angle}\n` : ''}${src ? `STARTING POINT: ${src.title} (${src.url})\n` : ''}${topic.pickedBy === 'manual' ? 'The topic was typed by the channel owner as a scenario: work out the most interesting, accurate story it points to.\n' : ''}
 ${STYLE[contentType] ?? ''}
 The final video is narrated in ${lang === 'hi' ? 'Hindi for an Indian audience (still research in English; note what matters to Indian viewers)' : 'English'}.
 
 Reply with ONLY a JSON object (no markdown fences), all text in English:
 {
-  "topic": "short title of the story",
+${choosing(topic) ? '  "pick": {"index": 0, "why": "1 sentence"},\n' : ''}  "topic": "short title of the story",
   "angle": "the specific question / story the video answers",
   "summary": "5-8 sentence factual summary",
   "storyBeats": ["hook: the most surprising true moment", "context", "turning point 1", "...", "payoff / why it matters today"],
@@ -69,7 +93,7 @@ Reply with ONLY a JSON object (no markdown fences), all text in English:
   "people": [{"name": "...", "role": "..."}],
   "places": [{"name": "...", "lat": 41.01, "lon": 28.98}],
   "disputed": ["claims that are uncertain / contested — the script must not state these as fact"],
-  "imageIdeas": [{"query": "2-4 concrete English nouns for Wikimedia Commons / museum search", "shows": "what the image shows"}],   // 10-20
+  "imageIdeas": [{"query": "2-4 words", "shows": "..."}],   // 14-20 searches for Wikimedia Commons: exact names of people, places, events, objects and artworks in this story ("Dandi March", "Colosseum Rome interior"); or "Category:<exact Commons category>" when you know it exists
   "sources": [{"title": "...", "url": "...", "publisher": "...", "date": "YYYY-MM-DD"}]
 }`;
 }
@@ -79,7 +103,13 @@ async function main() {
   const {runDir, meta, key} = resolveRun(args);
   const log = createLogger(path.join(runDir, 'log.txt'));
   const out = path.join(runDir, 'research.json');
+  const collectImages = async (r: Research) => {
+    if (meta.contentType === 'space') return;
+    const cat = await buildCatalogue(runDir, meta.contentType, r.imageIdeas.map((i) => i.query), log.info);
+    log.info(`research: ${Object.keys(cat).length} real images in the catalogue`);
+  };
   if (fs.existsSync(out) && !args.force) {
+    if (!fs.existsSync(cataloguePath(runDir))) await collectImages(ResearchSchema.parse(JSON.parse(fs.readFileSync(out, 'utf8'))));
     log.info(`research: kept existing ${path.relative(ROOT, out)} (--force to redo)`);
     return;
   }
@@ -90,7 +120,7 @@ async function main() {
   log.info(`research: "${topic.topic}" (${meta.contentType}, ${meta.lang}) → claude -p with web search`);
   const opts = {tools: ['WebSearch', 'WebFetch'], model: env('RESEARCH_MODEL') ?? 'sonnet', timeoutMs: 20 * 60_000};
   const t0 = Date.now();
-  let res = await runClaude(prompt(topic, meta.contentType, meta.lang), opts);
+  let res = await runClaude(prompt(topic, meta), opts);
   fs.writeFileSync(path.join(runDir, 'research.raw.txt'), res.text);
   let parsed = ResearchSchema.safeParse((() => {
     try {
@@ -111,11 +141,21 @@ async function main() {
     if (!parsed.success) throw new Error(`research JSON still invalid: ${parsed.error.issues.map((i) => i.path.join('.') + ': ' + i.message).join('; ').slice(0, 500)}`);
   }
   const r = parsed.data;
+  if (choosing(topic)) {
+    const c = topic.candidates[r.pick?.index ?? -1];
+    Object.assign(topic, {topic: r.topic, angle: r.angle, why: r.pick?.why ?? '', pickedBy: 'claude', source: c});
+    writeJsonAtomic(topicFile, topic);
+    log.info(`research: chose "${r.topic}"${c ? ` (from ${c.source})` : ''}`);
+    const rep = findRepeat(`${r.topic} ${r.angle}`, 120, 0.6, meta.contentType);
+    if (rep && rep.runId !== meta.id) log.warn(`research: similar to ${rep.date} "${rep.title}"`);
+  }
+  log.info(`research: ${usageText(res.usage)}, ${res.turns ?? '?'} turns`);
   fs.writeFileSync(out, JSON.stringify(r, null, 2) + '\n');
   log.info(
     `research: wrote ${path.relative(ROOT, out)} in ${((Date.now() - t0) / 1000).toFixed(0)} s — ${r.keyFacts.length} facts, ${r.timeline.length} dates, ` +
       `${r.quotes.length} quotes, ${r.sources.length} sources, ${r.disputed.length} disputed`,
   );
+  await collectImages(r);
 }
 
 main().catch((e) => {

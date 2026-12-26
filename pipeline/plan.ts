@@ -11,7 +11,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {extractJson, runClaude, type ClaudeOptions} from './lib/claude';
+import {catalogueLines, readCatalogue, type Catalogue} from './lib/catalogue';
+import {extractJson, runClaude, usageText, type ClaudeOptions} from './lib/claude';
+import {applyPlanPatch} from './lib/plan-patch';
 import {ROOT, createLogger, loadPlan, parseArgs, resolveRun} from './lib/cli';
 import {env} from './lib/env';
 import {recentRuns} from './lib/history';
@@ -94,83 +96,68 @@ export function planProblems(plan: Plan): string[] {
   return p;
 }
 
-function buildPrompt(topic: TopicFile, meta: RunMeta, research: string | undefined): string {
-  const date = meta.date;
-  const recent = recentRuns(10, meta.id, {channel: meta.channel, contentType: meta.contentType});
-  const insightsFile = path.join(ROOT, 'data', 'insights.md');
-  const insights = fs.existsSync(insightsFile) ? fs.readFileSync(insightsFile, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim() : '';
-  const lastPalettes = recent.slice(0, 2).map((r) => r.palette).filter(Boolean);
-  const style = (f: string) => (fs.existsSync(path.join(ROOT, 'docs', 'styles', f)) ? read(`docs/styles/${f}`) : '');
-  const src = topic.source;
-
-  return `You are running headless inside the auto video pipeline. Follow the scene-planner skill below and produce this run's plan.
-
-# This run
-- date: ${date}
-- content type: ${meta.contentType}
-- language: ${meta.lang === 'hi' ? 'HINDI — all narration, hooks, on-screen text and metadata in Hindi (Devanagari); see "Hindi narration" below' : 'English'}
-- topic: ${topic.topic}
-${topic.angle ? `- angle: ${topic.angle}\n` : ''}${src ? `- source story: ${src.title} (${src.url})${src.summary ? `\n  ${src.summary}` : ''}\n` : ''}${meta.topicMode === 'manual' ? `- the channel owner chose this topic manually: "${meta.topicInput}"\n` : ''}
-${research ? `# Research fact sheet (research.json) — write ONLY from these facts
-Every factual claim in the narration must be supported by keyFacts / timeline / numbers / quotes below. Anything in "disputed"
-must be attributed or left out. Use storyBeats as the backbone of the structure and imageIdeas for visual queries.
-Copy the source URLs you used into "sources".
-${research}
-` : ''}
-# Recent ${meta.contentType} videos (vary format, hook, palette, caption style, music mood and voice from these)
-${recent.length ? recent.map((r) => `- ${r.date} | ${r.lang ?? 'en'} | ${r.format ?? '?'} | "${r.title}" | palette=${r.palette} captions=${r.captionStyle} music=${r.musicMood} voice=${r.voiceId} | hook: ${r.hook ?? ''}`).join('\n') : '- none yet'}
-${insights ? `\n# Channel insights (from analytics — data/insights.md)\n${insights}\n\nApply these insights where they are backed by data, and run the "Next experiment" if one is given. Describe what this plan tests in the top-level "experiment" field (one sentence, e.g. "shorts: 2 question hooks vs 1 statement hook"). Never break the content rules or the variety rules to follow an insight.\n` : ''}
-# Narration — the most important part (docs/styles/narration.md)
-${style('narration.md')}
-
-# ${meta.contentType} style (docs/styles/${meta.contentType}.md)
-${style(`${meta.contentType}.md`)}
-${meta.lang === 'hi' ? `\n# Hindi narration (docs/styles/hindi.md)\n${style('hindi.md')}\n` : ''}
-# Pipeline constraints (in addition to the skill)
-- ${research ? 'The research is done: use WebSearch / WebFetch only if a needed detail is missing from the fact sheet.' : 'Use WebSearch / WebFetch to verify key facts and numbers before using them (a few searches are enough).'} List the URLs you relied on in "sources".
-- "date" must be "${date}", "niche" must be "${topic.niche}", "contentType" must be "${meta.contentType}", "language" must be "${meta.lang}".
-- "format": one of ${FORMATS.join(', ')}.
-- voice: exactly {"engine": "supertonic", "voiceId": "${voiceIdOf(defaultSpeaker())}", "speed": 1.0} (the channel's one narrator).
-- Set "pace" on scenes: "slow" for the hook, big reveals, solemn moments and the closing line; "fast" for quick lists; otherwise omit (normal).
-- Set "music" on scenes where the level should change: "off" (silence behind the voice: a shocking fact, a death, a quote, the beat before a reveal; 1-3 scenes in a row at most), "low" (dense explanations, numbers, sober news), "swell" (the reveal itself, a chapter opening, the closing line; 2-4 scenes in total). Omit it for normal. It applies to that scene only, and each short reuses its scenes' cues, so never build a short mostly from "off" scenes.
-- style.palette: one of ${PALETTES.join(', ')}${lastPalettes.length ? ` — not ${lastPalettes.join(' or ')} (used in the last runs)` : ''}.
-- 30-45 scenes; 1,100-1,400 narration words in total; every scene 3-10 s of speech (8-25 words).
-- Each short: 30-60 s total (hook + extraNarration + its scenes at ~2.6 words/s), 4-8 scenes, its own hook.
-- Narration is read by a TTS voice: write numbers the way they should be spoken when ambiguous, no symbols like ~ or ≈, no abbreviations without expansion on first use, no emojis.
-- visual.query is always ENGLISH (2-4 concrete nouns the image archives use)${meta.contentType === 'space' ? '' : ', e.g. a painting / photo / map title — images come from Wikimedia Commons, museum open-access collections and Openverse'}.
-- bar3d: labels <= 12 characters, unit <= 6 characters (e.g. "x", "%", " km"); keep values on a readable scale.
-- onScreenText emphasis: wrap single words as *word* (one pair per word); max 2 emphasized words.
-- Chapters: set "chapter": "<title, <= 40 chars>" on the FIRST scene of each section (5-8 chapters, scene 1 included, each >= 30 s apart). Do NOT write timestamps or a chapter list in long.description — chapters are added from the real audio timings at upload.
-- Every "text" scene needs onScreenText. Every "stat" scene needs numeric params.value. Every ai_image also needs a "query".
-- Do not write any files. Your FINAL reply must be ONLY the plan JSON object — no markdown fences, no commentary.
-
-# Skill: scene-planner
-${stripFrontmatter(read('.claude/skills/scene-planner/SKILL.md'))}
-
-# docs/SCENE_SCHEMA.md
-${read('docs/SCENE_SCHEMA.md')}
-
-# docs/CONTENT_RULES.md
-${read('docs/CONTENT_RULES.md')}
-
-# Example of a valid (but too short) plan, for shape only — do not copy its content or its style
-${read('samples/live/plan.json').slice(0, 6000)}
-...`;
+/** The fact sheet without what the planner does not need (image searches became the catalogue). */
+function factSheet(raw: string): string {
+  const {imageIdeas: _i, pick: _p, sources, ...r} = JSON.parse(raw) as Record<string, unknown> & {sources?: {url: string}[]};
+  return JSON.stringify({...r, sources: (sources ?? []).map((s) => s.url)});
 }
 
-type Attempt = {plan?: Plan; problems: string[]};
+function buildPrompt(topic: TopicFile, meta: RunMeta, research: string | undefined, images: string): string {
+  const recent = recentRuns(6, meta.id, {channel: meta.channel, contentType: meta.contentType});
+  const insightsFile = path.join(ROOT, 'data', 'insights.md');
+  // Only what a writer can act on; the statistics behind it stay in the file.
+  const insights = fs.existsSync(insightsFile) ? (/## Next experiment[\s\S]*?(?=\n## |$)/.exec(fs.readFileSync(insightsFile, 'utf8'))?.[0] ?? '').trim().slice(0, 900) : '';
+  const lastPalettes = recent.slice(0, 2).map((r) => r.palette).filter(Boolean);
+  const style = (f: string) => (fs.existsSync(path.join(ROOT, 'docs', 'styles', f)) ? read(`docs/styles/${f}`).trim() : '');
+  const hi = meta.lang === 'hi';
 
-function check(text: string, date: string, niche: string, meta: RunMeta): Attempt {
+  return `${stripFrontmatter(read('.claude/skills/scene-planner/SKILL.md')).trim()}
+
+${style('narration.md')}
+
+${style(`${meta.contentType}.md`)}
+${hi ? `\n${style('hindi.md')}\n` : ''}
+# This run
+- "date": "${meta.date}", "niche": "${topic.niche}", "contentType": "${meta.contentType}", "language": "${meta.lang}"${hi ? ' (narration, hooks, on-screen text, titles in Hindi; visual.query in English)' : ''}
+- topic: ${topic.topic}${topic.angle ? `\n- angle: ${topic.angle}` : ''}${meta.topicMode === 'manual' ? `\n- the channel owner asked for: "${meta.topicInput}"` : ''}
+- voice: exactly {"engine": "supertonic", "voiceId": "${voiceIdOf(defaultSpeaker())}", "speed": 1.0}
+- palette: one of ${PALETTES.join(', ')}${lastPalettes.length ? `, not ${lastPalettes.join(' or ')}` : ''}
+- recent videos to differ from: ${recent.length ? recent.map((r) => `"${r.title}" (${r.format ?? '?'}, ${r.captionStyle}, ${r.musicMood})`).join('; ') : 'none yet'}
+${insights ? `\n${insights}\nApply it only if it fits this video; say what the plan tests in "experiment".\n` : ''}
+${research ? `# Fact sheet (the only source of facts; "disputed" items must be attributed or left out)\n${factSheet(research)}` : '# No fact sheet\nVerify key facts with a few web searches and list the URLs in "sources".'}
+${images ? `\n# Image catalogue (id | title | size). Real, licence-checked. Use ids in visual.pick\n${images}\n` : ''}
+Reply with ONLY the plan JSON object.`;
+}
+
+type Attempt = {plan?: Plan; raw?: unknown; problems: string[]};
+
+/** Picks must exist in the catalogue and be used once. */
+function pickProblems(plan: Plan, cat: Catalogue): string[] {
+  const seen = new Map<string, string>();
+  const p: string[] = [];
+  for (const s of plan.scenes) {
+    const id = s.visual.pick;
+    if (!id) continue;
+    if (!cat[id]) p.push(`scene ${s.id}: pick "${id}" is not in the image catalogue`);
+    else if (seen.has(id)) p.push(`scene ${s.id}: pick "${id}" is already used by ${seen.get(id)}; choose another image or visual type`);
+    seen.set(id, s.id);
+  }
+  return p;
+}
+
+function check(text: string, date: string, niche: string, meta: RunMeta, cat: Catalogue, before?: unknown): Attempt {
   let raw: unknown;
   try {
     raw = extractJson(text);
+    // After the first valid JSON, replies are corrections to it.
+    if (before) raw = applyPlanPatch(before, raw);
   } catch (e) {
-    return {problems: [`reply was not valid JSON: ${(e as Error).message}. Reply with ONLY the JSON object.`]};
+    return {raw: before, problems: [`reply was not valid JSON: ${(e as Error).message}. Reply with ONLY the JSON object.`]};
   }
   if (raw && typeof raw === 'object') Object.assign(raw, {date, niche, contentType: meta.contentType, language: meta.lang});
   const res = PlanSchema.safeParse(raw);
-  if (!res.success) return {problems: res.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)};
-  return {plan: res.data, problems: planProblems(res.data)};
+  if (!res.success) return {raw, problems: res.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)};
+  return {plan: res.data, raw, problems: [...planProblems(res.data), ...pickProblems(res.data, cat)]};
 }
 
 async function main() {
@@ -191,23 +178,27 @@ async function main() {
   const workDir = path.join(runDir, 'planner');
   fs.mkdirSync(workDir, {recursive: true});
 
+  log.info(`plan: "${topic.topic}", up to ${maxAttempts} attempts`);
+
+  const researchFile = path.join(runDir, 'research.json');
+  const research = fs.existsSync(researchFile) ? fs.readFileSync(researchFile, 'utf8') : undefined;
+  if (!research) log.warn('plan: no research.json — the planner will research on its own (run stage:research first for better accuracy)');
   const opts: ClaudeOptions = {
-    tools: ['WebSearch', 'WebFetch', 'Read'],
+    // With a fact sheet the plan is one reply: no web pages piling up in an expensive context.
+    tools: research ? [] : ['WebSearch', 'WebFetch'],
     // Always a fixed model: without one, `claude -p` uses whatever /model was last picked in a chat on this PC.
     model: env('PLANNER_MODEL') ?? 'opus',
     effort: env('PLANNER_EFFORT'),
     timeoutMs: 25 * 60_000,
   };
-  log.info(`plan: "${topic.topic}" → claude -p${opts.model ? ` (${opts.model})` : ''}, up to ${maxAttempts} attempts`);
-
-  const researchFile = path.join(runDir, 'research.json');
-  const research = fs.existsSync(researchFile) ? fs.readFileSync(researchFile, 'utf8') : undefined;
-  if (!research) log.warn('plan: no research.json — the planner will research on its own (run stage:research first for better accuracy)');
-  let prompt = buildPrompt(topic, meta, research);
+  const catalogue = readCatalogue(runDir);
+  const full = buildPrompt(topic, meta, research, catalogueLines(catalogue));
+  let prompt = full;
   fs.writeFileSync(path.join(workDir, 'prompt.md'), prompt);
   let best: Attempt | undefined;
   let session: string | undefined;
   let cost = 0;
+  let raw: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const t0 = Date.now();
@@ -219,19 +210,24 @@ async function main() {
       // Resume failed (e.g. session gone): start over with the full prompt.
       log.warn(`plan: resume failed (${(e as Error).message.slice(0, 160)}); starting a fresh session`);
       session = undefined;
-      res = await runClaude(buildPrompt(topic, meta, research), opts);
+      raw = undefined;
+      res = await runClaude(full, opts);
     }
     session = res.sessionId;
     cost += res.costUsd ?? 0;
     fs.writeFileSync(path.join(workDir, `attempt-${attempt}.txt`), res.text);
-    const a = check(res.text, date, topic.niche, meta);
-    log.info(`plan: attempt ${attempt} in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${res.turns ?? '?'} turns → ${a.plan ? 'valid' : 'INVALID'}, ${a.problems.length} problem(s)`);
+    const a = check(res.text, date, topic.niche, meta, catalogue, raw);
+    raw = a.raw;
+    log.info(`plan: attempt ${attempt} in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${res.turns ?? '?'} turns → ${a.plan ? 'valid' : 'INVALID'}, ${a.problems.length} problem(s), ${usageText(res.usage)}`);
     for (const p of a.problems.slice(0, 12)) log.info(`    - ${p}`);
     if (a.plan && (!best?.plan || a.problems.length <= best.problems.length)) best = a;
     if (a.plan && a.problems.length === 0) break;
     prompt =
       `Your plan has these problems:\n${a.problems.map((p) => `- ${p}`).join('\n')}\n\n` +
-      'Fix every one of them (keep everything else that was fine) and reply again with ONLY the complete corrected plan JSON object.';
+      (raw
+        ? 'Reply with ONLY a JSON object holding the corrections, not the whole plan. Allowed keys: "scenes" and "shorts" (complete objects, only the changed ones, matched by id), ' +
+          '"insertAfter": {"s4": [new scenes with new ids]}, "removeScenes": [ids], "removeShorts": [ids], and changed top-level fields such as "long" or "style".'
+        : 'Reply with ONLY the complete plan JSON object.');
   }
 
   if (!best?.plan) throw new Error(`no valid plan after ${maxAttempts} attempts — see ${path.relative(ROOT, workDir)}/`);

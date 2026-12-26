@@ -7,7 +7,7 @@ export type StageState = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 export type RenderJob = {label: string; composition: string; shortId?: string; totalFrames: number; renderedFrames: number; encodedFrames: number; state: string};
 export type QaCheck = {name: string; level: 'ok' | 'warn' | 'error'; detail: string};
 
-export type RunMeta = {channel: string; id: string; date: string; contentType: 'space' | 'history' | 'news'; lang: 'en' | 'hi'; topicMode: 'auto' | 'manual'; topicInput?: string; createdAt: string};
+export type RunMeta = {channel: string; id: string; date: string; contentType: 'space' | 'history' | 'news' | 'society'; lang: 'en' | 'hi'; topicMode: 'auto' | 'manual'; topicInput?: string; createdAt: string};
 
 export type RunState = {
   key: string;
@@ -93,7 +93,7 @@ export type SystemInfo = {
 
 /** URL of a file inside a run folder (run key = "channel/run-id"). */
 export const media = (run: string, rel: string) => `/media/${run}/${rel.split('/').map(encodeURIComponent).join('/')}`;
-export const TYPE_LABEL: Record<string, string> = {space: '🪐 space', history: '🏛 history', news: '📰 news'};
+export const TYPE_LABEL: Record<string, string> = {space: '🪐 space', history: '🏛 history', news: '📰 news', society: '🎭 society'};
 export const LANG_LABEL: Record<string, string> = {en: 'English', hi: 'हिन्दी'};
 export const gb = (b?: number) => (b === undefined ? '?' : `${(b / 1e9).toFixed(1)} GB`);
 export const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;

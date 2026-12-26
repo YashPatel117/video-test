@@ -1,3 +1,5 @@
+import type {ContentType} from '../lib/runs';
+
 export type MediaKind = 'video' | 'image';
 export type Orientation = 'landscape' | 'portrait';
 
@@ -28,6 +30,9 @@ export type Candidate = {
   rejectFaces?: boolean;
 };
 
+/** News and society videos comment on public figures and events; their free press photos are often small (shown framed). */
+export const isEditorial = (t: ContentType) => t === 'news' || t === 'society';
+
 export interface StockProvider {
   name: Candidate['provider'];
   available(): boolean;
@@ -38,4 +43,4 @@ export interface StockProvider {
  * What the current run is about. Providers adapt their filters: space wants B-roll (no maps / portraits /
  * posters), history and news want exactly those (paintings, maps, portraits, documents).
  */
-export const providerContext: {contentType: 'space' | 'history' | 'news'} = {contentType: 'space'};
+export const providerContext: {contentType: ContentType} = {contentType: 'space'};

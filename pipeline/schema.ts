@@ -38,6 +38,8 @@ export const VisualSchema = z
     type: z.enum(VISUAL_TYPES),
     /** stock_*: search query (2-4 concrete nouns). */
     query: z.string().optional(),
+    /** stock_image: id of an exact image from <run>/images.json (the catalogue); `query` is the backup. */
+    pick: z.string().optional(),
     /** ai_image: detailed image prompt. */
     prompt: z.string().optional(),
     /** three: which 3D template to use. */
@@ -53,6 +55,10 @@ export const VisualSchema = z
     startSec: z.number().min(0).optional(),
     /** Filled by the assets stage: credit line for the asset (photographer, license). */
     credit: z.string().optional(),
+    /** Filled at render time: width / height of the image. */
+    aspect: z.number().positive().optional(),
+    /** Filled at render time: too small to fill the frame, so it is shown as a framed photo. */
+    small: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
     if ((v.type === 'stock_video' || v.type === 'stock_image') && !v.query && !v.src) {
@@ -107,7 +113,7 @@ export const PlanSchema = z
     niche: z.string().min(1),
     topic: z.string().min(1),
     language: z.enum(['en', 'hi']).default('en'),
-    contentType: z.enum(['space', 'history', 'news']).default('space'),
+    contentType: z.enum(['space', 'history', 'news', 'society']).default('space'),
     format: z.string().optional(),
     long: z.object({
       title: z.string().min(1).max(100),

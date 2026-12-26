@@ -20,7 +20,8 @@ export type ClaudeOptions = {
   timeoutMs?: number;
 };
 
-export type ClaudeResult = {text: string; sessionId?: string; costUsd?: number; durationMs?: number; turns?: number};
+export type ClaudeUsage = {context: number; output: number};
+export type ClaudeResult = {usage?: ClaudeUsage; text: string; sessionId?: string; costUsd?: number; durationMs?: number; turns?: number};
 
 type Envelope = {
   type?: string;
@@ -31,7 +32,17 @@ type Envelope = {
   total_cost_usd?: number;
   duration_ms?: number;
   num_turns?: number;
+  usage?: {input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number};
 };
+
+/**
+ * Every call is self-contained, so it runs without Claude Code's own system prompt, CLAUDE.md, skills, settings and MCP servers:
+ * ~500 tokens of overhead instead of ~19,000 (measured 2026-12-26), on every turn.
+ */
+const LEAN = ['--system-prompt', 'You are one step of an automated video pipeline. Follow the instructions in the user message exactly.', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands'];
+let leanSupported = true;
+
+export const usageText = (u?: ClaudeUsage) => (u ? `${(u.context / 1000).toFixed(1)}k tokens read, ${(u.output / 1000).toFixed(1)}k written` : 'usage unknown');
 
 /** Windows needs a shell for claude.cmd; quote every arg ourselves then. */
 const winQuote = (a: string) => `"${a.replace(/"/g, '\\"')}"`;
@@ -56,6 +67,7 @@ async function runClaudeOnce(prompt: string, opts: ClaudeOptions): Promise<Claud
   const tools = opts.tools ?? [];
   const args = ['-p', '--output-format', 'json', '--tools', tools.join(',')];
   if (tools.length) args.push('--allowedTools', tools.join(','));
+  if (leanSupported) args.push(...LEAN);
   if (opts.model) args.push('--model', opts.model);
   if (opts.effort) args.push('--effort', opts.effort);
   if (opts.resume) args.push('--resume', opts.resume);
@@ -100,6 +112,10 @@ async function runClaudeOnce(prompt: string, opts: ClaudeOptions): Promise<Claud
   try {
     envelope = JSON.parse(stdout.trim()) as Envelope;
   } catch {
+    if (leanSupported && /unknown option/i.test(stderr)) {
+      leanSupported = false; // an older Claude Code: works, only with more overhead
+      return runClaudeOnce(prompt, opts);
+    }
     throw new Error(`claude -p exited with code ${code} and no JSON result.\n${(stderr || stdout).slice(-1500)}`);
   }
   if (envelope.is_error || envelope.subtype !== 'success' || typeof envelope.result !== 'string') {
@@ -107,6 +123,10 @@ async function runClaudeOnce(prompt: string, opts: ClaudeOptions): Promise<Claud
   }
   return {
     text: envelope.result,
+    usage: envelope.usage && {
+      context: (envelope.usage.input_tokens ?? 0) + (envelope.usage.cache_creation_input_tokens ?? 0) + (envelope.usage.cache_read_input_tokens ?? 0),
+      output: envelope.usage.output_tokens ?? 0,
+    },
     sessionId: envelope.session_id,
     costUsd: envelope.total_cost_usd,
     durationMs: envelope.duration_ms,

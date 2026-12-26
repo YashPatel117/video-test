@@ -24,7 +24,8 @@ import {layoutSegments, longSegments} from '../remotion/src/lib/timeline';
 import type {Scene} from './schema';
 import {cachedFilePath, placeFile, pruneCache} from './lib/cache';
 import {ROOT} from './lib/cli';
-import {download, redact} from './lib/http';
+import {HttpError, download, redact} from './lib/http';
+import {catalogueId, readCatalogue} from './lib/catalogue';
 import {pythonExe, runPythonJob} from './lib/python';
 import {applyStageOutputs, assetsManifestPath, readJson, stageContext, type AssetItem, type AssetsManifest} from './lib/run';
 import {spawnSync} from 'node:child_process';
@@ -36,7 +37,7 @@ import {nasa} from './providers/nasa';
 import {openverse} from './providers/openverse';
 import {pexels} from './providers/pexels';
 import {pixabay} from './providers/pixabay';
-import {providerContext, type Candidate, type MediaFile, type MediaKind, type Orientation, type StockProvider} from './providers/types';
+import {isEditorial, providerContext, type Candidate, type MediaFile, type MediaKind, type Orientation, type StockProvider} from './providers/types';
 
 const USAGE_FILE = path.join(ROOT, 'data', 'asset-usage.json');
 const MODELS = {
@@ -122,11 +123,15 @@ async function main() {
     space: [nasa, commons, pexels, pixabay],
     history: [commons, met, openverse, pexels, pixabay],
     news: [commons, openverse, pexels, pixabay],
+    society: [commons, met, openverse, pexels, pixabay],
   };
   const providers: StockProvider[] = order[plan.contentType].filter((p) => p.available());
   const today = plan.date;
   const usage: Usage = readJson<Usage>(USAGE_FILE) ?? {};
   const usedNow = new Set<string>();
+  const catalogue = readCatalogue(runDir);
+  // Images other scenes picked are taken before any search starts.
+  const picked = new Set(plan.scenes.flatMap((s) => (s.visual.pick && catalogue[s.visual.pick] ? [s.visual.pick] : [])));
   const prev = force ? undefined : readJson<AssetsManifest>(assetsManifestPath(runDir));
   const useComfy = await comfyAvailable();
   const useCf = cfAvailable();
@@ -164,10 +169,10 @@ async function main() {
     for (const q of relaxations(query)) {
       const hits = await search(kind, q, orientation);
       const ranked = hits
-        .filter((c) => relevant(c, q))
+        .filter((c) => relevant(c, q) && !picked.has(catalogueId(c)))
         .map((c) => ({c, f: pickFile(c, orientation)}))
         .filter((x): x is {c: Candidate; f: MediaFile} => !!x.f)
-        .filter((x) => Math.min(x.f.width, x.f.height) >= (kind === 'video' ? 720 : 900)) // no tiny files
+        .filter((x) => Math.min(x.f.width, x.f.height) >= (kind === 'video' ? 720 : isEditorial(plan.contentType) ? 370 : 900)) // no tiny files; small press photos are shown framed
         .map((x) => ({...x, s: score(x.c, x.f, orientation, need, usedNow, usage, today)}))
         .sort((a, b) => b.s - a.s);
       if (!ranked.length) continue;
@@ -288,7 +293,8 @@ async function main() {
     const v = scene.visual;
     const query = (v.query ?? (v.prompt ? keywordsFromPrompt(v.prompt) : '')).trim();
     const prevItem = prev?.items[scene.id];
-    if (prevItem && relaxations(query).includes(prevItem.query) && fs.existsSync(path.join(runDir, prevItem.file))) {
+    const pick = v.pick && catalogue[v.pick] ? v.pick : undefined;
+    if (prevItem && (pick ? `${prevItem.provider}-${prevItem.id}` === pick : relaxations(query).includes(prevItem.query)) && fs.existsSync(path.join(runDir, prevItem.file))) {
       manifest.items[scene.id] = prevItem;
       usedNow.add(`${prevItem.provider}:${prevItem.id}`);
       continue;
@@ -344,6 +350,20 @@ async function main() {
       const ai = await cfImage(scene, v.prompt);
       if (ai) return ai;
     }
+    const exact = v.pick ? catalogue[v.pick] : undefined;
+    if (exact) {
+      try {
+        const f = pickFile(exact, 'landscape')!;
+        await fetchTo(exact, f, `${base}.${f.ext}`);
+        usedNow.add(`${exact.provider}:${exact.id}`);
+        log.info(`    catalogue ${v.pick}: ${(exact.text ?? '').slice(0, 80)}`);
+        return {kind: 'image', file: `${base}.${f.ext}`, width: f.width, height: f.height, provider: exact.provider, id: exact.id, pageUrl: exact.pageUrl, author: exact.author, query, credits: [creditLine(exact)]};
+      } catch (e) {
+        // A search could put someone else's face under this line: only do that when the file itself is gone.
+        if (!(e instanceof HttpError && [404, 410].includes(e.status))) throw e;
+        log.warn(`    ${v.pick} no longer exists; searching instead`);
+      }
+    }
     if (!query) return undefined;
 
     const kinds: MediaKind[] = v.type === 'stock_video' ? ['video', 'image'] : ['image'];
@@ -362,6 +382,7 @@ async function main() {
         pageUrl: best.c.pageUrl,
         author: best.c.author,
         query: best.query,
+        ...(kind === 'image' ? {width: best.f.width, height: best.f.height} : {}),
         credits: [creditLine(best.c)],
       };
       if (inShorts.has(scene.id)) {

@@ -10,7 +10,7 @@ import type {VideoResource} from './youtube';
 
 const YT_DESC_MAX_BYTES = 5000;
 /** YouTube category per content type: 28 Science & Technology, 27 Education, 25 News & Politics. */
-const CATEGORY: Record<string, string> = {space: '28', history: '27', news: '25'};
+const CATEGORY: Record<string, string> = {space: '28', history: '27', news: '25', society: '27'};
 const YT_TAGS_MAX_CHARS = 500;
 const IG_CAPTION_MAX = 2200;
 
@@ -61,6 +61,33 @@ function withChapters(description: string, ch: {sec: number; title: string}[]): 
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+/**
+ * Short credits, one line per author + licence with a link per image. "required" = licences that demand attribution
+ * (CC BY, CC BY-SA, GODL …) and NASA's non-endorsement note; "optional" = public domain / CC0.
+ */
+export function creditLines(assets?: AssetsManifest): {required: string[]; optional: string[]} {
+  const groups = new Map<string, string[]>();
+  let nasa = false;
+  for (const it of Object.values(assets?.items ?? {})) {
+    if (it.provider === 'nasa') nasa = true;
+    for (const c of it.credits ?? []) {
+      const m = /^(?:Photo|Video): (.*) via (.*?) - (\S+)$/s.exec(c);
+      if (!m) continue;
+      const [, who, site, url] = m;
+      // Commons pages have a short permanent address by page id.
+      const link = it.provider === 'commons' && url === it.pageUrl ? `https://commons.wikimedia.org/?curid=${it.id}` : url;
+      const key = ytSafe(`${who}, ${site}`);
+      groups.set(key, [...new Set([...(groups.get(key) ?? []), link])]);
+    }
+  }
+  const lines = [...groups].map(([k, links]) => ({k, line: `${k}: ${links.join(' ')}`}));
+  const free = (k: string) => /public domain|\bcc0\b|\bPDM\b|^NASA|, NASA$|The Met Open Access/i.test(k);
+  return {
+    required: [...(nasa ? ['Images and video courtesy of NASA (https://images.nasa.gov). NASA does not endorse this video.'] : []), ...lines.filter((l) => !free(l.k)).map((l) => l.line)],
+    optional: lines.filter((l) => free(l.k)).map((l) => l.line),
+  };
+}
+
 const usesAi = (assets?: AssetsManifest) => Object.values(assets?.items ?? {}).some((a) => a.ai);
 
 /** The Supertonic licence (OpenRAIL-M) requires published output to be labelled as machine generated. */
@@ -84,16 +111,15 @@ export function longVideoResource(plan: Plan, assets?: AssetsManifest): VideoRes
   const ai = usesAi(assets);
   desc += `\n\n${AI_VOICE[plan.language]}`;
   if (ai) desc += '\n\nSome images in this video are AI-generated illustrations.';
-  const credits = (assets?.credits ?? []).map(ytSafe);
-  if (credits.length) {
-    let block = `\n\nCredits\n${credits.join('\n')}`;
-    // Keep within YouTube's 5,000-byte limit: drop individual credit lines (the summary lines stay first).
-    while (bytes(desc + block) > YT_DESC_MAX_BYTES && credits.length > 2) {
-      credits.pop();
-      block = `\n\nCredits\n${credits.join('\n')}\n(more credits available on request)`;
-    }
-    desc += block;
+  const {required, optional} = creditLines(assets);
+  let block = required.length ? `\n\nPhoto credits (images cropped or framed)\n${required.join('\n')}` : '';
+  // Required credits are never cut: the text gives way instead. Public-domain sources are added while they fit.
+  while (block && bytes(desc + block) > YT_DESC_MAX_BYTES && desc.length > 200) desc = desc.slice(0, -50);
+  for (const l of optional) {
+    const next = `${block || '\n\nCredits'}\n${l}`;
+    if (bytes(desc + next) <= YT_DESC_MAX_BYTES) block = next;
   }
+  desc += block;
   while (bytes(desc) > YT_DESC_MAX_BYTES) desc = desc.slice(0, -100);
   return {
     snippet: {

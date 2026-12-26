@@ -28,7 +28,7 @@ type MetObject = {
 export const met: StockProvider = {
   name: 'met',
   // Art and artefacts fit history; not space footage.
-  available: () => providerContext.contentType === 'history',
+  available: () => ['history', 'society'].includes(providerContext.contentType),
   async search(kind: MediaKind, query: string, _orientation: Orientation) {
     if (kind !== 'image') return {hits: [], cached: false};
     const {data, cached} = await cachedSearch(`met|${query.toLowerCase()}`, async () => {

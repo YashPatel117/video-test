@@ -12,7 +12,7 @@ export type VideoProps = {
   shortId?: string;
 };
 
-const DEFAULT_BRAND = 'Orbit Notes';
+const DEFAULT_BRAND = 'Breaking Nautanki';
 
 /** zod-validated plan; calculateMetadata stores the parsed version back into props. */
 const parse = (plan: PlanInput): Plan => PlanSchema.parse(plan);

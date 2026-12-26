@@ -44,6 +44,7 @@ const NewRun: React.FC<{sys: SystemInfo; channel: string; busy: boolean; onClose
     space: 'e.g. "Why Venus spins backwards"',
     history: 'e.g. "The fall of Constantinople told from a defender\'s view" or "How the Dandi March started"',
     news: 'e.g. "India’s new EV policy and what it means for car prices" — the Researcher finds the reports',
+    society: 'e.g. "Why we take reality shows so seriously" or "What endless scrolling does to boredom"',
   };
   return (
     <div className="modal" onClick={onClose}>

@@ -26,6 +26,7 @@ Produced by the `scene-planner` skill, validated with zod in `pipeline/schema.ts
       "chapter": "optional: set on the first scene of each section (YouTube chapter title)",
       "visual": {
         "type": "stock_video|stock_image|ai_image|three|stat|text",
+        "pick": "optional: image id from <run>/images.json (exact catalogue photo; query is the backup)",
         "query": "for stock_*: search query; for ai_image: stock fallback query",
         "prompt": "for ai_image: detailed image prompt",
         "template": "for three: planet|globe|particles|model|bar3d|camera_flythrough",

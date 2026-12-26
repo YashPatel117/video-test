@@ -133,6 +133,27 @@ export const NICHES: Record<ContentType, NicheConfig> = {
       'Explained: how the G20 works and who decides the agenda',
     ],
   },
+  society: {
+    label: 'society and ideas (what popular culture, media and everyday habits reveal about us, through philosophy, psychology and history)',
+    feeds: [
+      {id: 'google-news:IN-entertainment', url: 'https://news.google.com/rss/search?q=reality+show+OR+OTT+OR+viral+OR+social+media+when:3d&hl=en-IN&gl=IN&ceid=IN:en', niche: true, weight: 1.2, maxAgeDays: 4},
+      {id: 'google-trends:IN', url: 'https://trends.google.com/trending/rss?geo=IN', niche: true, weight: 0.9, maxAgeDays: 2},
+      reddit('india+philosophy+psychology+sociology', 0.9),
+    ],
+    keywords: [],
+    youtubeCategory: '24',
+    pickRules: `- something millions of people are watching, doing or arguing about now, that opens onto one strong idea (philosophy, psychology, history)
+- the target is a system or habit, never a person, community, party or religion; no gossip, no private lives, no court cases
+- enough sourced facts (audience, money, design, research) for ~1,200 words, and an honest counter-argument exists
+- visualizable with freely licensed photos, historical art, charts and text`,
+    evergreen: [
+      'Why we take reality shows so seriously',
+      'What endless scrolling is doing to boredom',
+      'Why outrage spreads faster than good news',
+      'Why we feel we know celebrities we never met',
+      'How advertising taught us to feel incomplete',
+    ],
+  },
 };
 
 export function nicheConfig(type: ContentType): NicheConfig {

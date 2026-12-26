@@ -72,6 +72,9 @@ export function uaFor(url: string): string {
 /** Streams a URL to `dest` (atomic: temp file then rename). Returns bytes written.
  *  429 / 5xx: waits (Retry-After if given, else 10 s, 20 s, 40 s …) and retries. */
 export async function download(url: string, dest: string, tries = 4): Promise<number> {
+  const wikimedia = /upload\.wikimedia\.org/.test(url);
+  // One file at a time, with a gap, keeps us under Wikimedia's limit; when hit, it asks for a 10-minute pause.
+  if (wikimedia) await sleep(1500);
   fs.mkdirSync(path.dirname(dest), {recursive: true});
   const tmp = `${dest}.part`;
   let lastErr: unknown;
@@ -82,7 +85,7 @@ export async function download(url: string, dest: string, tries = 4): Promise<nu
       if (!res.ok || !res.body) {
         if (res.status === 429 || res.status >= 500) {
           const ra = Number(res.headers.get('retry-after'));
-          wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra, 120) * 1000 : 10_000 * 2 ** (attempt - 1);
+          wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra, wikimedia ? 660 : 120) * 1000 : 10_000 * 2 ** (attempt - 1);
         }
         throw new HttpError(res.status, url, await res.text().catch(() => ''));
       }

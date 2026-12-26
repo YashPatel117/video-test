@@ -130,6 +130,27 @@
       ],
       "source": "https://en.wikipedia.org/wiki/John_Bardeen",
       "experiment": "shorts: 2 curiosity-question hooks (short1, short2) vs 1 statement hook (short3), with the same palette, voice and length band"
+    },
+    {
+      "date": "2026-12-26",
+      "channel": "main",
+      "runId": "2026-12-26-society-hi",
+      "contentType": "society",
+      "lang": "hi",
+      "topic": "Why millions take the reality show Bigg Boss so seriously, linked to the Roman idea of 'bread and circuses' (panem et circenses): entertainment that keeps people away from real issues",
+      "title": "बिग बॉस को हम इतना सीरियस क्यों लेते हैं? | Bread and Circuses",
+      "format": "myth-vs-fact",
+      "palette": "ember",
+      "captionStyle": "pop",
+      "musicMood": "mysterious",
+      "voiceId": "supertonic-0",
+      "hook": "करीब उन्नीस सौ साल पहले, एक रोमन व्यंग्यकार ने लिखा— लोग अब बस दो चीज़ें चाहते हैं… रोटी और तमाशा।",
+      "shorts": [
+        "रोमन लोग सिर्फ़ रोटी और तमाशा क्यों चाहने लगे?",
+        "क्या रोम मुफ़्त रोटी से जनता खरीदता था?",
+        "बिग बॉस एक शो नहीं, एक चुनाव जैसा है"
+      ],
+      "experiment": "Short hook style. Two Shorts use a curiosity-question hook (short1, short2) and one uses a statement hook (short3). Format, palette, voice and length stay similar so the hook style is the main variable. Compare median views and avgViewPct once each group reaches n ≥ 3."
     }
   ]
 }

@@ -11,7 +11,8 @@ import {wordsForSegment} from '../lib/timeline';
 type PlacedPage = {key: string; from: number; durationInFrames: number; page: TikTokPage};
 
 /**
- * Word-by-word highlighted captions. Pages are built per segment (so a page
+ * Word-by-word highlighted captions: the spoken word only changes colour (or gets a box / underline); it never scales or moves.
+ * Pages are built per segment (so a page
  * never spans two scenes) and placed at absolute frames on the composition.
  */
 export const Captions: React.FC<{
@@ -83,7 +84,7 @@ const CaptionPage: React.FC<{page: TikTokPage; format: Format; palette: Palette;
           rowGap: fontSize * 0.1,
           maxWidth: portrait ? 900 : 1500,
           padding: `0 ${L.safeX}px`,
-          transform: `translateY(${(1 - enter) * 24}px) scale(${0.94 + 0.06 * enter})`,
+          transform: `translateY(${(1 - enter) * 24}px)`,
           opacity: interpolate(enter, [0, 0.5], [0, 1], {extrapolateRight: 'clamp'}),
           fontFamily: FONTS.body,
           fontWeight: 900,
@@ -97,15 +98,11 @@ const CaptionPage: React.FC<{page: TikTokPage; format: Format; palette: Palette;
           const active = i === activeIdx;
           const spoken = i <= activeIdx;
           const pop = spring({frame: frame - Math.floor(((t.fromMs - page.startMs) / 1000) * fps), fps, config: {damping: 14, stiffness: 260}});
-          const scale = active ? 1 + 0.06 * pop * (styleName === 'pop' ? 1 : 0.4) : 1;
-          const lift = active && styleName === 'pop' ? -fontSize * 0.06 * pop : 0;
           const base: React.CSSProperties = {
             display: 'inline-block',
             position: 'relative',
             color: palette.text,
             opacity: spoken || styleName !== 'underline' ? 1 : 0.55,
-            transform: `translateY(${lift}px) scale(${scale})`,
-            margin: active && styleName === 'pop' ? `0 ${fontSize * 0.14 * pop}px` : undefined,
             WebkitTextStroke: `${portrait ? 10 : 7}px rgba(0,0,0,0.85)`,
             paintOrder: 'stroke fill',
             textShadow: '0 6px 24px rgba(0,0,0,0.55)',
