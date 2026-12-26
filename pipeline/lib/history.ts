@@ -15,6 +15,8 @@ export type HistoryEntry = {
   channel?: string;
   runId?: string;
   contentType?: string;
+  /** The part of life / subject area (niches.ts `areas`). */
+  area?: string;
   lang?: string;
   topic: string;
   title: string;
@@ -38,11 +40,12 @@ export function readHistory(): History {
   return {runs: Array.isArray(h.runs) ? h.runs : []};
 }
 
-const entryOf = (plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string): HistoryEntry => ({
+const entryOf = (plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string, area?: string): HistoryEntry => ({
   date: plan.date,
   channel: meta.channel,
   runId: meta.id,
   contentType: meta.contentType,
+  area,
   lang: meta.lang,
   topic: plan.topic,
   title: plan.long.title,
@@ -73,25 +76,27 @@ function peek<T>(file: string): T | undefined {
 export function unfinishedRuns(recorded = readHistory().runs): HistoryEntry[] {
   const known = new Set(recorded.map((r) => `${r.channel ?? 'main'}/${r.runId ?? r.date}`));
   const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
-  return listRuns().flatMap((meta): HistoryEntry[] => {
+  return listRuns().reverse().flatMap((meta): HistoryEntry[] => {
     if (meta.date < cutoff || known.has(`${meta.channel}/${meta.id}`)) return [];
     const dir = runDirOf(meta.channel, meta.id);
+    const t = peek<{topic: string; angle?: string; area?: string; pickedBy: string; candidates?: unknown[]}>(path.join(dir, 'topic.json'));
     try {
       const plan = peek<Plan>(path.join(dir, 'plan.json'));
-      if (plan) return [entryOf(plan, meta)];
+      if (plan) return [entryOf(plan, meta, undefined, t?.area)];
     } catch {
       // half-made plan: fall back to its topic
     }
-    const t = peek<{topic: string; angle?: string; pickedBy: string; candidates?: unknown[]}>(path.join(dir, 'topic.json'));
     const chosen = t && !(t.pickedBy === 'score' && (t.candidates?.length ?? 0) > 1) ? t.topic : meta.topicInput;
-    return chosen ? [{date: meta.date, channel: meta.channel, runId: meta.id, contentType: meta.contentType, lang: meta.lang, topic: chosen, title: chosen}] : [];
+    return chosen ? [{date: meta.date, channel: meta.channel, runId: meta.id, contentType: meta.contentType, area: t?.area, lang: meta.lang, topic: chosen, title: chosen}] : [];
   });
 }
 
 /** Finished + unfinished runs. */
 function allRuns(): HistoryEntry[] {
   const {runs} = readHistory();
-  return [...runs, ...unfinishedRuns(runs)];
+  // Entries without an area (recorded by an older version): the run's own topic.json knows it.
+  const areaOf = (r: HistoryEntry) => r.area ?? (r.runId ? peek<{area?: string}>(path.join(runDirOf(r.channel ?? 'main', r.runId), 'topic.json'))?.area : undefined);
+  return [...runs.map((r) => ({...r, area: areaOf(r)})), ...unfinishedRuns(runs)];
 }
 
 /** Newest first, excluding run `excludeRunId` itself (re-runs); optionally one channel / content type. */
@@ -100,15 +105,16 @@ export function recentRuns(n: number, excludeRunId?: string, filter: {channel?: 
     .filter((r) => (r.runId ?? r.date) !== excludeRunId)
     .filter((r) => !filter.channel || (r.channel ?? 'main') === filter.channel)
     .filter((r) => !filter.contentType || (r.contentType ?? 'space') === filter.contentType)
+    .reverse() // both lists are oldest first within a day
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, n);
 }
 
 /** Adds or replaces the entry for this run. */
-export function recordRun(plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string) {
+export function recordRun(plan: Plan, meta: {channel: string; id: string; contentType: string; lang: string}, source?: string, area?: string) {
   exclusively(HISTORY_FILE, () => {
     const h = readHistory();
-    h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entryOf(plan, meta, source)].sort((a, b) => a.date.localeCompare(b.date));
+    h.runs = [...h.runs.filter((r) => (r.runId ?? r.date) !== meta.id), entryOf(plan, meta, source, area)].sort((a, b) => a.date.localeCompare(b.date));
     writeJsonAtomic(HISTORY_FILE, h);
   });
 }

@@ -127,7 +127,7 @@ ${hi ? `\n${style('hindi.md')}\n` : ''}
 - topic: ${topic.topic}${topic.angle && !hi ? `\n- angle: ${topic.angle}` : ''}${meta.topicMode === 'manual' ? `\n- the channel owner asked for: "${meta.topicInput}"` : ''}
 - voice: exactly {"engine": "supertonic", "voiceId": "${voiceIdOf(defaultSpeaker())}", "speed": 1.0}
 - palette: one of ${PALETTES.join(', ')}${lastPalettes.length ? `, not ${lastPalettes.join(' or ')}` : ''}
-- recent videos to differ from: ${recent.length ? recent.map((r) => `"${r.title}" (${r.format ?? '?'}, ${r.captionStyle}, ${r.musicMood})`).join('; ') : 'none yet'}
+- recent videos to differ from: ${recent.length ? recent.map((r) => `\n  - "${r.title}"${r.area ? ` [${r.area}]` : ''} (${r.format ?? '?'}, ${r.captionStyle ?? '?'}, ${r.musicMood ?? '?'})${r.hook ? `; opened with: "${r.hook.slice(0, 90)}"` : ''}`).join('') : 'none yet'}
 ${insights ? `\n${insights}\nApply it only if it fits this video; say what the plan tests in "experiment".\n` : ''}
 ${research ? `# Fact sheet (the only source of facts; "disputed" items must be attributed or left out)\n${factSheet(research, hi)}` : '# No fact sheet\nVerify key facts with a few web searches and list the URLs in "sources".'}
 ${images ? `\n# Image catalogue (id | title | size). Real, licence-checked. Use ids in visual.pick\n${images}\n` : ''}

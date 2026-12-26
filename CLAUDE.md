@@ -115,6 +115,9 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   (Wikimedia limits), `heavy` ×1 (voice → qa of one video run through), `learn` ×1, `pick-<type>` ×1 (auto topic + research, so two
   runs cannot choose the same story). Oldest run first. A run waiting out a Claude limit gives its place back.
 - Locks are files naming a pid (`runs/.lanes`, `runs/.locks/<run>`); dead pids are free. Shared JSON is changed under `exclusively()`.
+- **Variety (owner's rule, 2026-12-26):** every video belongs to one of its type's `areas` (`niches.ts`); an area rests for the next 2-5
+  videos (`lib/variety.ts`), its feeds are skipped, and research must choose from the open areas and never reuse a recent show, person
+  or idea. Society has one news search per area. The planner's side is "Be versatile" in the scene-planner skill.
 - Topics of unfinished / failed runs of the last 14 days count as taken (`unfinishedRuns` in `lib/history.ts`).
 - Limits: 2 new videos a day, pause at 4 waiting for approval or < 5 GB disk, stop after 2 failures in a row.
 - YouTube allows 100 `videos.insert` a day by default (own bucket, docs checked 2026-12-26); a run uses 4.
@@ -147,7 +150,7 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   Every stage takes `--run <key>` (or `--plan`; `--date D` still resolves when that day has exactly one run).
   Channels: `data/channels.json` (only `main` for now; `youtube` = credentials prefix, e.g. YT → YT_CLIENT_ID…).
 - Content types `space | history | news | society`, languages `en | hi`. No schedule — the owner starts runs manually:
-  `npm run daily -- --type history --lang hi [--topic "scenario"] [--skip-upload]` or dashboard "+ new run".
+  `npm run daily -- --type history --lang hi [--topic "scenario"] [--skip-upload]` or dashboard "New video".
 - Topic: auto (per-type sources + pick rules in `pipeline/niches.ts`: space = NASA/ScienceDaily/Reddit/Trends;
   history = Wikipedia "On this day" REST + Reddit + Trends; news = Google News RSS en-IN / hi-IN / world + Trends
   (down-weighted) + Reddit) or manual (`run.json.topicInput`).
@@ -167,9 +170,8 @@ OpenRAIL-M: published videos must say the voice is machine generated → `AI_VOI
   FLUX schnell** (free 10k neurons/day ≈ 170 images; CF_ACCOUNT_ID + CF_API_TOKEN) for ai_image scenes AND for stock
   scenes with no archive match (illustration style; news never photorealistic; marked ai → synthetic-media flag).
 - YouTube category per type (28 / 27 Education / 25 News). learn + insights segment by content type and language.
-- Dashboard: channel selector, run picker (date · type · lang · ✎ manual · title), "+ new run" form, RESEARCHER robot
-  (11 rooms, 4-column snake, view box auto-fitted in `agents.ts`). API keyed by run (`/api/run/:ch/:id`,
-  `/api/events?run=`, `/media/:ch/:id/…`, action "new" creates the run server-side and returns its key).
+- Dashboard API keyed by run (`/api/run/:ch/:id`, `/api/events?run=`, `/media/:ch/:id/…`, action "new" creates the run server-side
+  and returns its key).
 
 **Moving production to the Windows PC (2026-11-14): read `docs/WINDOWS.md` first** — setup, verification order,
 and the Windows code paths that have never run yet (scheduler, toast, claude.cmd spawn, taskkill).
@@ -201,13 +203,11 @@ Phase 7 (dashboard) — "The Content Factory" (`npm run dashboard` → http://lo
 - State files: `daily` writes `runs/<date>/status.json` (`lib/status.ts`; per-stage state/timings), render writes
   `render-progress.json` (frames rendered/encoded per job, mastering). Runs without status.json are inferred from
   their output files; a "running" stage whose process is gone shows failed/interrupted.
-- UI (`dashboard/src`): isometric factory SVG (`agents.ts` projection; rooms need gap ≈ 2×wall height or the next
-  row's walls hide the floor labels), one robot per stage (`Robot.tsx`: asleep / working / done / failed), live wall
-  screens per agent (`Screens.tsx`, foreignObject with iso matrices), conveyors that flow into the running stage,
-  packets on hand-off (+ "replay"), speech bubble = latest log line for that stage. Side: **Render monitor** — the
-  real compositions in `@remotion/player` (media via `window.remotion_staticBase = /media/<date>`), "follow" mode
-  seeks to the frame Chrome headless just rendered; also free play / final MP4. Agent panel with details + retry /
-  run-from-here / regenerate. Tabs: Review (all videos + approve & publish), History (runs + YouTube views).
+- UI (`dashboard/src`), redesigned 2026-12-26 at the owner's request: minimal, black and white, dark + light (follows the device until
+  chosen; red only for problems; no emoji, no small capitals, no extra colours). Three pages: `Now.tsx` (one video: `Preview.tsx` = the
+  frame being rendered via `@remotion/player`, else the MP4, else the draft; `Steps.tsx` = the stages, click for details / redo),
+  `Queue.tsx`, `Library.tsx`; `NewVideo.tsx` is the form. The robot factory is gone (in git before this date). Effects need braces: newer
+  Chrome returns a promise from `scrollTo`, which React takes for a clean-up function and crashes.
 - Stop = SIGTERM to daily, which kills its stage's whole process tree (`lib/proc.ts` — Remotion's Chrome runs in its
   own process group) and marks the stage "stopped by user"; the server tree-kills leftovers after 6 s.
 - render/preview now delete Remotion's ~230 MB temp bundle (it was leaking one per render into the OS temp dir).

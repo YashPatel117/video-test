@@ -21,6 +21,7 @@ import {env} from './lib/env';
 import {fetchFeed, type FeedItem} from './lib/feeds';
 import {findRepeat, similarity} from './lib/history';
 import {getJson} from './lib/http';
+import {openAreasFor} from './lib/variety';
 import {keywordHits, nicheConfig, type NicheConfig} from './niches';
 
 export type Candidate = {
@@ -31,6 +32,8 @@ export type Candidate = {
   date?: string;
   score: number;
   hits: string[];
+  /** Set when the feed is about one area of life. */
+  area?: string;
   /** Other sources that carry the same story. */
   alsoIn?: string[];
 };
@@ -45,6 +48,8 @@ export type TopicFile = {
   /** The specific angle / question the video answers. */
   angle: string;
   why: string;
+  /** The area this video belongs to (niches.ts), set by the research stage. */
+  area?: string;
   pickedBy: 'manual' | 'claude' | 'score' | 'evergreen';
   source?: Candidate;
   candidates: Candidate[];
@@ -95,6 +100,7 @@ async function gatherFeeds(cfg: NicheConfig, log: (m: string) => void, errors: s
         date: it.date?.toISOString(),
         score: Math.round(score * 100) / 100,
         hits,
+        area: f.area,
       });
       kept++;
     }
@@ -183,10 +189,14 @@ async function main() {
     result = {...base, topic: manual, angle: typeof args.angle === 'string' ? args.angle : '', why: 'set manually', pickedBy: 'manual'};
   } else {
     log.info(`topic: gathering ${meta.contentType} candidates (${meta.lang})`);
-    const raw = [...(await gatherFeeds(cfg, log.info, base.errors)), ...(await gatherYouTube(cfg, log.info, base.errors))];
+    const open = openAreasFor(cfg.areas, meta.id, {channel: meta.channel, contentType: meta.contentType});
+    const resting = cfg.areas.filter((a) => !open.includes(a));
+    if (resting.length) log.info(`topic: resting after recent videos: ${resting.join(', ')}`);
+    const raw = [...(await gatherFeeds({...cfg, feeds: cfg.feeds.filter((f) => !f.area || open.includes(f.area))}, log.info, base.errors)), ...(await gatherYouTube(cfg, log.info, base.errors))];
     for (const e of base.errors) log.warn(`topic source failed: ${e}`);
     const fresh = cluster(raw).filter((c) => !findRepeat(c.title, 120, 0.6, meta.contentType, meta.id));
-    const top = fresh.slice(0, 30);
+    const seen: Record<string, number> = {};
+    const top = fresh.filter((c) => (seen[c.source] = (seen[c.source] ?? 0) + 1) <= (cfg.perFeed ?? Infinity)).slice(0, 40);
     base.candidates = top;
     log.info(`topic: ${raw.length} on-niche items → ${fresh.length} distinct new stories`);
 

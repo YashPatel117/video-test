@@ -19,6 +19,7 @@ import {env} from './lib/env';
 import {writeJsonAtomic} from './lib/fsx';
 import {findRepeat, recentRuns} from './lib/history';
 import type {RunMeta} from './lib/runs';
+import {openAreasFor} from './lib/variety';
 import {nicheConfig} from './niches';
 import type {TopicFile} from './topic';
 
@@ -27,6 +28,8 @@ export const ResearchSchema = z.object({
   /** Auto topics: which candidate was chosen (index in topic.json) and why. */
   pick: z.object({index: z.number().int(), why: z.string().default('')}).optional(),
   topic: z.string().min(1),
+  /** One of niches.ts `areas`: which part of life / subject the video is about. */
+  area: z.string().default(''),
   angle: z.string().default(''),
   summary: z.string().min(1),
   /** Hindi runs: how Hindi media and speakers really name the key things. */
@@ -63,10 +66,15 @@ const STYLE: Record<string, string> = {
 /** Auto runs: this one call also chooses the story, so no separate topic agent is needed. */
 function pickBlock(topic: TopicFile, meta: RunMeta): string {
   const recent = recentRuns(12, meta.id, {channel: meta.channel, contentType: meta.contentType});
+  const open = openAreasFor(nicheConfig(meta.contentType).areas, meta.id, {channel: meta.channel, contentType: meta.contentType});
   return `STEP 1. Choose ONE story from the candidates for a faceless channel (${nicheConfig(meta.contentType).label}):
 ${nicheConfig(meta.contentType).pickRules}
-- not a repeat of: ${recent.length ? recent.map((r) => r.title).join(' · ') : 'nothing yet'}
-${topic.candidates.slice(0, 20).map((c, i) => `${i}. [${c.source}] ${c.title}`).join('\n')}
+- VARIETY comes first: this channel must not feel like the same video again. The story must belong to one of these areas (others were
+  used recently): ${open.join(' · ')}
+- recent videos: ${recent.length ? recent.map((r) => `${r.title}${r.area ? ` [${r.area}]` : ''}`).join(' · ') : 'none yet'}
+  Do not build on the same show, event, person, company, thinker or central idea as any of them, even from a new angle.
+- if a headline is thin, use it as the doorway to the wider habit or question behind it
+${topic.candidates.slice(0, 40).map((c, i) => `${i}. [${c.source}] ${c.title}`).join('\n')}
 Put your choice in "pick". STEP 2. Research that story.`;
 }
 
@@ -74,6 +82,8 @@ const choosing = (t: TopicFile) => t.pickedBy === 'score' && t.candidates.length
 
 function prompt(topic: TopicFile, meta: RunMeta): string {
   const {contentType, lang} = meta;
+  const all = nicheConfig(contentType).areas;
+  const areas = choosing(topic) ? openAreasFor(all, meta.id, {channel: meta.channel, contentType}) : all;
   const src = choosing(topic) ? undefined : topic.source;
   return `Research a ${contentType} video topic with WebSearch and WebFetch. Be economical: at most 6 searches and 6 page reads; open the pages that matter, do not rely on snippets for numbers or quotes.
 
@@ -85,6 +95,7 @@ The final video is narrated in ${lang === 'hi' ? 'Hindi for an Indian audience. 
 Reply with ONLY a JSON object (no markdown fences), all text in English:
 {
 ${choosing(topic) ? '  "pick": {"index": 0, "why": "1 sentence"},\n' : ''}  "topic": "short title of the story",
+  "area": "one of: ${areas.join(' | ')}",
   "angle": "the specific question / story the video answers",
   "summary": "5-8 sentence factual summary",
 ${lang === 'hi' ? '  "storyBeats": [],\n  "hindiTerms": [{"term": "unemployment", "hindi": "बेरोज़गारी"}],   // 5-12 key words as Hindi speakers and Hindi media say them' : '  "storyBeats": ["hook: the most surprising true moment", "context", "turning point 1", "...", "payoff / why it matters today"],'}
@@ -148,6 +159,7 @@ async function main() {
     if (!parsed.success) throw new Error(`research JSON still invalid: ${parsed.error.issues.map((i) => i.path.join('.') + ': ' + i.message).join('; ').slice(0, 500)}`);
   }
   const r = parsed.data;
+  const autoPick = choosing(topic);
   if (choosing(topic)) {
     const c = topic.candidates[r.pick?.index ?? -1];
     Object.assign(topic, {topic: r.topic, angle: r.angle, why: r.pick?.why ?? '', pickedBy: 'claude', source: c});
@@ -156,6 +168,11 @@ async function main() {
     const rep = findRepeat(`${r.topic} ${r.angle}`, 120, 0.6, meta.contentType, meta.id);
     if (rep) log.warn(`research: similar to ${rep.date} "${rep.title}"`);
   }
+  const areas = nicheConfig(meta.contentType).areas;
+  topic.area = areas.find((a) => a.toLowerCase() === r.area.trim().toLowerCase());
+  if (!topic.area) log.warn(`research: unknown area "${r.area}"`);
+  else if (autoPick && !openAreasFor(areas, meta.id, {channel: meta.channel, contentType: meta.contentType}).includes(topic.area)) log.warn(`research: "${topic.area}" was used recently`);
+  writeJsonAtomic(topicFile, topic);
   log.info(`research: ${usageText(res.usage)}, ${res.turns ?? '?'} turns`);
   fs.writeFileSync(out, JSON.stringify(r, null, 2) + '\n');
   log.info(

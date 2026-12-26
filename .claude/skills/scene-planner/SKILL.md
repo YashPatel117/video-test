@@ -23,6 +23,14 @@ JSON plan. This file is the complete rulebook; the style guides add tone. (Worki
 - **Every 45-60 s** a re-hook: a new question, a reversal ("but…"), or a callback to the opening image.
 - **End** by returning to the opening image with a new meaning, then one specific question for the comments. No begging for subs.
 
+## Be versatile: no two videos may feel alike
+Compare your plan with "recent videos to differ from" and change all of these:
+- **World:** other examples, people, shows and places. Do not mention a recent video's subject, not even as a comparison.
+- **Idea:** another thinker, experiment or moment in history than recent videos used.
+- **Opening:** another kind of first line (a scene, a number, a question, an object, a quote, a confession, a myth).
+- **Shape:** another `format`, and another order of the story. A structure in the style guide is a default, not a template.
+- **Ending and Shorts:** another kind of last line, and Shorts that would interest someone who saw none of the others.
+
 ## 3. Pictures: show the exact thing being said
 - When an **image catalogue** is given, it lists real, licence-checked photos. Prefer them: set `visual.pick` to the id AND
   a `query` as backup. Pick only if the title clearly shows what the narration says. Never let a named person's face sit

@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {capacity, enterLane, exclusively, holds, laneOf} from '../pipeline/lib/lanes';
+import {openAreas} from '../pipeline/lib/variety';
+import {NICHES} from '../pipeline/niches';
 import {decide, editQueue, mixRound, newItem, parseMix, readQueue, removeItem, resumeStage, retryItems, type Queue} from '../pipeline/lib/queue';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'avc-queue-'));
@@ -103,4 +105,16 @@ test('queue: file edits, retry, remove, resume point', () => {
   assert.equal(resumeStage({stages: {topic: {state: 'done'}, research: {state: 'failed'}}}), 'research');
   assert.equal(resumeStage({stages: {}}), 'topic');
   fs.rmSync(dir, {recursive: true});
+});
+
+test('variety: a used area rests, and there is always something left to choose', () => {
+  const areas = NICHES.society.areas;
+  assert.deepEqual(openAreas(areas, []), areas);
+  assert.ok(!openAreas(areas, ['screens and fame', undefined]).includes('screens and fame'));
+  const latest = areas.slice(0, 6);
+  assert.ok(openAreas(areas, latest).includes(areas[5]), 'after five other videos an area is open again');
+  for (const n of Object.values(NICHES)) {
+    assert.ok(openAreas(n.areas, n.areas).length >= 2);
+    for (const f of n.feeds) if (f.area) assert.ok(n.areas.includes(f.area), f.id);
+  }
 });

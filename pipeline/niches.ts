@@ -12,6 +12,8 @@ export type FeedSource = {
   weight: number;
   /** rss (default) or Wikipedia "On this day" JSON. */
   kind?: 'rss' | 'onthisday';
+  /** The part of life this feed is about (one of `areas`): skipped while that area rests. */
+  area?: string;
   /** Max age of items to keep (days). Default 7. */
   maxAgeDays?: number;
 };
@@ -25,9 +27,23 @@ export type NicheConfig = {
   youtubeCategory?: string;
   /** Extra rules for Claude's pick (what makes a good video of this type). */
   pickRules: string;
+  /** Every video belongs to one area; an area rests after it was used (lib/variety.ts), so topics keep changing. */
+  areas: string[];
+  /** Keep at most this many stories per feed, so no single source fills the list. */
+  perFeed?: number;
   /** Used when every feed fails or nothing new is found. */
   evergreen: string[];
 };
+
+/** Google News search (India, last week) for one area of life. */
+const news = (area: string, query: string): FeedSource => ({
+  id: `news:${area}`,
+  url: `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:7d`)}&hl=en-IN&gl=IN&ceid=IN:en`,
+  niche: true,
+  weight: 1.2,
+  maxAgeDays: 8,
+  area,
+});
 
 const reddit = (sub: string, weight = 1): FeedSource => ({
   id: `reddit:r/${sub}`,
@@ -59,6 +75,7 @@ export const NICHES: Record<ContentType, NicheConfig> = {
     pickRules: `- strong curiosity for a general audience (not only enthusiasts); a clear question the video can answer
 - enough solid, verifiable facts for ~1,200 words; avoid thin, speculative, personal, political or celebrity stories
 - visualizable with space agency footage / 3D (rockets, planets, telescopes, sky), not depending on one copyrighted photo`,
+    areas: ['planets and moons', 'stars and black holes', 'galaxies and the universe', 'missions and rockets', 'telescopes and discoveries', 'the Sun and Earth', 'life beyond Earth'],
     evergreen: [
       'What would happen if you fell into a black hole',
       'Why Venus is the hottest planet even though Mercury is closer to the Sun',
@@ -94,6 +111,7 @@ export const NICHES: Record<ContentType, NicheConfig> = {
 - well documented (Wikipedia + reliable histories); avoid contested nationalist/religious claims, conspiracy theories and gore
 - great if tied to today's anniversary or a current trend; mix world and Indian history over time
 - visualizable with public-domain paintings, photos, maps and documents (Wikimedia Commons, museums)`,
+    areas: ['ancient India', 'medieval India', 'modern India', 'world empires', 'wars and strategy', 'inventions and science', 'explorers and trade', 'everyday life in the past', 'mysteries'],
     evergreen: [
       'How the East India Company, a trading firm, ended up ruling India',
       'The fall of Constantinople in 1453: the day the medieval world ended',
@@ -125,6 +143,7 @@ export const NICHES: Record<ContentType, NicheConfig> = {
 - AVOID: unverified breaking claims, graphic violence or tragedies told for shock, celebrity gossip, partisan takes,
   ongoing court cases where facts are unclear, anything needing footage we cannot legally use
 - visualizable with maps, public-domain / government photos, charts and text (no news-agency photos)`,
+    areas: ['money and economy', 'government and law', 'technology', 'world affairs', 'climate and environment', 'science and health', 'jobs and education', 'sport and culture'],
     evergreen: [
       'Explained: how India’s Union Budget affects your money',
       'Explained: how elections work in the world’s largest democracy',
@@ -136,10 +155,21 @@ export const NICHES: Record<ContentType, NicheConfig> = {
   society: {
     label: 'society and ideas (what popular culture, media and everyday habits reveal about us, through philosophy, psychology and history)',
     feeds: [
-      {id: 'google-news:IN-entertainment', url: 'https://news.google.com/rss/search?q=reality+show+OR+OTT+OR+viral+OR+social+media+when:3d&hl=en-IN&gl=IN&ceid=IN:en', niche: true, weight: 1.2, maxAgeDays: 4},
+      news('screens and fame', '"reality show" OR influencer OR OTT OR "screen time"'),
+      news('work and ambition', '"work life balance" OR burnout OR "long working hours" OR "quiet quitting" OR "hustle culture"'),
+      news('money and shopping', '"online shopping" OR "quick commerce" OR EMI OR "impulse buying" OR "luxury spending" India'),
+      news('school and exams', '"coaching centre" OR "exam pressure" OR "entrance exam" OR "board exams" students India'),
+      news('love and family', '"wedding season" OR "big fat wedding" OR "dating apps" OR "joint family" OR parenting India'),
+      news('food and body', '"street food" OR "junk food" OR "weight loss" OR fitness OR sleep Indians survey'),
+      news('city life', '"traffic jam" OR "civic sense" OR commute OR loneliness OR "housing society" India'),
+      news('technology and AI', '"AI chatbot" OR "AI companion" OR smartphone OR UPI people habit India'),
+      news('sport and fans', 'cricket fans OR stadium crowd OR superstition OR "fan culture" India'),
+      news('festivals and beliefs', 'festival tradition OR astrology OR ritual OR "new year resolution" India'),
       {id: 'google-trends:IN', url: 'https://trends.google.com/trending/rss?geo=IN', niche: true, weight: 0.9, maxAgeDays: 2},
       reddit('india+philosophy+psychology+sociology', 0.9),
     ],
+    areas: ['screens and fame', 'work and ambition', 'money and shopping', 'school and exams', 'love and family', 'food and body', 'city life', 'technology and AI', 'sport and fans', 'festivals and beliefs'],
+    perFeed: 4,
     keywords: [],
     youtubeCategory: '24',
     pickRules: `- something millions of people are watching, doing or arguing about now, that opens onto one strong idea (philosophy, psychology, history)
@@ -152,6 +182,12 @@ export const NICHES: Record<ContentType, NicheConfig> = {
       'Why outrage spreads faster than good news',
       'Why we feel we know celebrities we never met',
       'How advertising taught us to feel incomplete',
+      'Why being busy became a status symbol',
+      'Why we spend more when we do not see the cash',
+      'What exam ranks do to the way we see children',
+      'Why weddings became performances',
+      'Why we queue in some places and push in others',
+      'Why cricket fans believe their seat changes the match',
     ],
   },
 };

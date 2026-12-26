@@ -150,7 +150,8 @@
         "क्या रोम मुफ़्त रोटी से जनता खरीदता था?",
         "बिग बॉस एक शो नहीं, एक चुनाव जैसा है"
       ],
-      "experiment": "Short hook style. Two Shorts use a curiosity-question hook (short1, short2) and one uses a statement hook (short3). Format, palette, voice and length stay similar so the hook style is the main variable. Compare median views and avgViewPct once each group reaches n ≥ 3."
+      "experiment": "Short hook style. Two Shorts use a curiosity-question hook (short1, short2) and one uses a statement hook (short3). Format, palette, voice and length stay similar so the hook style is the main variable. Compare median views and avgViewPct once each group reaches n ≥ 3.",
+      "area": "screens and fame"
     }
   ]
 }

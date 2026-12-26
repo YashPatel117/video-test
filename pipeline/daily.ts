@@ -153,7 +153,7 @@ function record(runDir: string, meta: RunMeta) {
   const {plan} = loadPlan(path.join(runDir, 'plan.json'));
   const topicFile = path.join(runDir, 'topic.json');
   const topic = fs.existsSync(topicFile) ? (JSON.parse(fs.readFileSync(topicFile, 'utf8')) as TopicFile) : undefined;
-  recordRun(plan, meta, topic?.source?.url);
+  recordRun(plan, meta, topic?.source?.url, topic?.area);
   return plan;
 }
 

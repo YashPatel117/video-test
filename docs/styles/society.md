@@ -3,7 +3,10 @@
 **Voice:** a curious friend who has read the philosophy, not a preacher. Warm, a little witty, never superior. The viewer may
 love the thing you are examining: include yourself ("हम सब", "we").
 
-**Structure (6-10 min):**
+**Range:** society is all of daily life: work, money, school, family, food, the city, technology, sport, festivals; screens and fame
+are only one part. Move to another part, another kind of viewer and another thinker each time.
+
+**Structure (6-10 min), a default: reorder it, start from the old idea or the other side, or follow one person's day:**
 1. *The familiar thing:* something the viewer did or watched this week, seen from a strange angle.
 2. *The question:* why does this hold us so tightly?
 3. *How it works:* the design, money and psychology behind it, with sourced numbers.
