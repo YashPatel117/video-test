@@ -1,5 +1,5 @@
 /**
- * Reply to every unanswered comment on the channel's videos (dashboard button "💬 reply to comments").
+ * Reply to every unanswered comment on the channel's videos (dashboard: Library → Comments).
  *
  * 1. commentThreads.list for the channel → comments without a reply from the channel and not handled before
  *    (data/comments.json keeps what was replied to / skipped).
@@ -102,7 +102,7 @@ async function main() {
   const ch = channel(typeof args.channel === 'string' ? args.channel : undefined);
   useYoutubeChannel(ch.youtube);
   if (!youtubeConfigured()) throw new Error('YouTube is not connected (docs/UPLOADS.md)');
-  if (!dry && !(await canComment())) throw new Error('YouTube permission for comments is missing — click "reconnect YouTube" in the dashboard (one time)');
+  if (!dry && !(await canComment())) throw new Error('YouTube permission for comments is missing — dashboard → Library → Comments → Reconnect YouTube (one time)');
 
   const store: Store = readJson<Store>(STORE) ?? {handled: {}};
   const channelId = await myChannelId();

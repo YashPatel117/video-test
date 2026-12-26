@@ -76,7 +76,7 @@ export type RunSummary = {
 export type QueueInfo = {
   settings: {perDay: number; maxReview: number; minFreeGb: number};
   mix: {type: string; lang: string; count: number}[];
-  items: {id: string; type: string; lang: string; topic?: string; state: 'queued' | 'running' | 'done' | 'failed'; run?: string; error?: string; stage?: string; waiting?: string}[];
+  items: {id: string; type: string; lang: string; topic?: string; title?: string; state: 'queued' | 'running' | 'done' | 'failed'; run?: string; error?: string; stage?: string; waiting?: string}[];
   stop?: 'finish' | 'now';
   hold?: string;
   runner: {pid: number} | null;
@@ -104,8 +104,14 @@ export type SystemInfo = {
 
 /** URL of a file inside a run folder (run key = "channel/run-id"). */
 export const media = (run: string, rel: string) => `/media/${run}/${rel.split('/').map(encodeURIComponent).join('/')}`;
-export const TYPE_LABEL: Record<string, string> = {space: '🪐 space', history: '🏛 history', news: '📰 news', society: '🎭 society'};
+export const TYPE_LABEL: Record<string, string> = {space: 'Space', history: 'History', news: 'News', society: 'Society'};
 export const LANG_LABEL: Record<string, string> = {en: 'English', hi: 'हिन्दी'};
+/** What each stage is called on screen. */
+export const STEP: Record<Stage, string> = {
+  topic: 'Topic', research: 'Research', plan: 'Script', assets: 'Images', voice: 'Voice', captions: 'Captions',
+  music: 'Music', render: 'Render', qa: 'Quality check', upload: 'Upload', learn: 'Learn from views',
+};
+export const kind = (r: {contentType: string; lang: string}) => `${TYPE_LABEL[r.contentType] ?? r.contentType} · ${LANG_LABEL[r.lang] ?? r.lang}`;
 export const gb = (b?: number) => (b === undefined ? '?' : `${(b / 1e9).toFixed(1)} GB`);
 export const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
@@ -150,3 +156,18 @@ export async function act(body: Record<string, unknown>): Promise<{ok: boolean; 
   const r = await fetch('/api/action', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   return (await r.json()) as {ok: boolean; message: string; run?: string};
 }
+
+export const readLocal = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+export const writeLocal = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // private mode
+  }
+};

@@ -1,11 +1,9 @@
-import React from 'react';
-import {AGENTS} from './agents';
-import {YouTubeButtons} from './Pages';
-import {media, mmss, type RunState, type Stage} from './api';
+import React, {useState} from 'react';
+import {STAGES, STEP, media, mmss, type RunState, type Stage} from './api';
 
-const fmtDur = (ms?: number) => (ms === undefined ? '—' : ms > 90_000 ? `${(ms / 60_000).toFixed(1)} min` : `${Math.round(ms / 1000)} s`);
+const fmtDur = (ms?: number) => (ms === undefined ? '—' : ms > 90_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
 
-function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body: Record<string, unknown>) => void}) {
+function Body({stage, s}: {stage: Stage; s: RunState}) {
   switch (stage) {
     case 'topic':
       return s.topic ? (
@@ -28,7 +26,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
               </>
             )}
           </div>
-          <h3 style={{marginTop: 14}}>Candidates</h3>
+          <h4>Candidates</h4>
           <div className="list">
             {s.topic.candidates.map((c, i) => (
               <div key={i} className={`it ${s.topic?.source?.title === c.title ? 'pick' : ''}`}>
@@ -46,32 +44,36 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
     case 'research':
       return s.research ? (
         <>
-          <p style={{fontSize: 12}}>{s.research.summary}</p>
+          <p>{s.research.summary}</p>
           <div className="kv">
             <b>evidence</b>
             <span>
               {s.research.facts} facts · {s.research.dates} dates · {s.research.quotes} quotes
             </span>
           </div>
-          <h3 style={{marginTop: 14}}>Story beats</h3>
-          <ol style={{paddingLeft: 18, fontSize: 12}}>
-            {s.research.storyBeats.map((b, i) => (
-              <li key={i}>{b}</li>
-            ))}
-          </ol>
+          {s.research.storyBeats.length > 0 && (
+            <>
+              <h4>Story beats</h4>
+              <ol>
+                {s.research.storyBeats.map((b, i) => (
+                  <li key={i}>{b}</li>
+                ))}
+              </ol>
+            </>
+          )}
           {s.research.disputed.length > 0 && (
             <>
-              <h3 style={{marginTop: 14}}>Disputed (attributed or left out)</h3>
+              <h4>Disputed (attributed or left out)</h4>
               {s.research.disputed.map((d, i) => (
-                <div key={i} className="qa-warn" style={{fontSize: 12}}>
+                <div key={i} className="qa-warn">
                   • {d}
                 </div>
               ))}
             </>
           )}
-          <h3 style={{marginTop: 14}}>Sources</h3>
+          <h4>Sources</h4>
           {s.research.sources.map((src) => (
-            <div key={src.url} className="row" style={{fontSize: 11}}>
+            <div key={src.url} className="row">
               <a href={src.url} target="_blank" rel="noreferrer">
                 {src.publisher ? `${src.publisher}: ` : ''}
                 {src.title}
@@ -107,7 +109,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
             <b>attempts</b>
             <span>{s.plannerAttempts}</span>
           </div>
-          <h3 style={{marginTop: 14}}>Shorts</h3>
+          <h4>Shorts</h4>
           <div className="list">
             {s.plan.shorts.map((sh) => (
               <div key={sh.id} className="it">
@@ -118,11 +120,11 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
               </div>
             ))}
           </div>
-          <h3 style={{marginTop: 14}}>Script</h3>
+          <h4>Script</h4>
           <div className="list">
             {s.plan.scenes.map((sc) => (
               <div key={sc.id} className="it">
-                {sc.chapter && <div style={{color: 'var(--accent)', fontSize: 11}}>§ {sc.chapter}</div>}
+                {sc.chapter && <b>{sc.chapter}<br /></b>}
                 <span className="muted">
                   {sc.id} · {sc.type}
                 </span>{' '}
@@ -132,9 +134,9 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
           </div>
           {s.plan.sources.length > 0 && (
             <>
-              <h3 style={{marginTop: 14}}>Sources</h3>
+              <h4>Sources</h4>
               {s.plan.sources.map((u) => (
-                <div key={u} className="row" style={{fontSize: 11}}>
+                <div key={u} className="row">
                   {u.startsWith('http') ? (
                     <a href={u} target="_blank" rel="noreferrer">
                       {u}
@@ -186,7 +188,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
             <b>total</b>
             <span>{mmss(s.voice.totalSec)}</span>
           </div>
-          <h3 style={{marginTop: 14}}>Listen</h3>
+          <h4>Listen</h4>
           <div className="list">
             {(s.plan?.scenes ?? []).slice(0, 12).map((sc) => (
               <div key={sc.id} className="it">
@@ -228,7 +230,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
         <p className="muted">No music yet.</p>
       );
     case 'render':
-      return <p className="muted">Live frames and progress are in the Render monitor. Outputs: {s.outputs.map((o) => o.name).join(', ') || 'none yet'}.</p>;
+      return <p className="muted">Files: {s.outputs.map((o) => o.name).join(', ') || 'none yet'}.</p>;
     case 'qa':
       return s.qa ? (
         <table>
@@ -268,7 +270,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
             <span>{s.learn.insightsAt ? new Date(s.learn.insightsAt).toLocaleString() : 'none yet'}</span>
           </div>
           <Markdown md={s.learn.insights} />
-          <h3 style={{marginTop: 14}}>Videos</h3>
+          <h4>Videos</h4>
           <table>
             <thead>
               <tr>
@@ -314,7 +316,6 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
             </div>
           ))}
           {!s.upload && <p className="muted">Not uploaded yet.</p>}
-          <YouTubeButtons s={s} onAction={onAction} />
           <p className="muted">Instagram: {Object.keys(s.upload?.instagram ?? {}).length ? 'published' : 'not configured / waiting'}</p>
         </>
       );
@@ -323,7 +324,7 @@ function Body({stage, s, onAction}: {stage: Stage; s: RunState; onAction: (body:
 
 /** Minimal Markdown (headings, bullets, **bold**) for insights.md. */
 export const Markdown: React.FC<{md: string}> = ({md}) => {
-  if (!md.trim()) return <p className="muted">No insights yet — they are written weekly by the Analyst.</p>;
+  if (!md.trim()) return <p className="muted">No insights yet — they are written once a week.</p>;
   const bold = (t: string) => t.split(/(\*\*[^*]+\*\*)/).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p));
   const out: React.ReactNode[] = [];
   let list: string[] = [];
@@ -345,33 +346,47 @@ export const Markdown: React.FC<{md: string}> = ({md}) => {
   return <div className="md">{out}</div>;
 };
 
-export const Panel: React.FC<{stage: Stage; s: RunState; onAction: (body: Record<string, unknown>) => void}> = ({stage, s, onAction}) => {
-  const a = AGENTS.find((x) => x.stage === stage)!;
-  const st = s.status.stages[stage];
+/** Every stage as one line; click a line to see its work or run it again. */
+export const Steps: React.FC<{s: RunState; onAction: (body: Record<string, unknown>) => void}> = ({s, onAction}) => {
+  const [open, setOpen] = useState<Stage>();
   const busy = Boolean(s.lock);
   return (
-    <div className="card">
-      <h3>
-        Step {a.step} · {a.name} <span className="chip" style={{marginLeft: 'auto'}}>{st?.state ?? 'pending'}</span>
-      </h3>
-      <p className="muted" style={{marginTop: -4}}>
-        {a.role} · took {fmtDur(st?.durationMs)}
-      </p>
-      {s.activity[stage] && <p style={{fontSize: 11}}>› {s.activity[stage]}</p>}
-      <Body stage={stage} s={s} onAction={onAction} />
-      <div className="actions">
-        <button disabled={busy} onClick={() => onAction({action: 'stage', stage})} title="run only this stage again">
-          ↻ retry this stage
-        </button>
-        <button disabled={busy} onClick={() => onAction({action: 'resume', stage})} title="run this stage and everything after it">
-          ▶ run from here
-        </button>
-        {(stage === 'topic' || stage === 'research' || stage === 'plan') && (
-          <button disabled={busy} onClick={() => onAction({action: 'stage', stage, fresh: true})} title="ignore the existing output and generate a new one">
-            ✦ regenerate
-          </button>
-        )}
-      </div>
-    </div>
+    <ol className="steps">
+      {STAGES.map((stage) => {
+        const st = s.status.stages[stage];
+        const waiting = s.live && s.status.waiting && s.status.current === stage;
+        const state = waiting ? 'waiting' : (st?.state ?? 'pending');
+        const note = waiting ? 'waiting for its turn' : state === 'running' ? 'working' : state === 'failed' ? 'failed' : state === 'skipped' ? 'skipped' : state === 'done' && st?.durationMs ? fmtDur(st.durationMs) : '';
+        return (
+          <li key={stage} className={state}>
+            <button className="step" aria-expanded={open === stage} onClick={() => setOpen(open === stage ? undefined : stage)}>
+              <i className="mark" />
+              <span>{STEP[stage]}</span>
+              <small>{note}</small>
+            </button>
+            {(state === 'running' || state === 'failed') && s.activity[stage] && open !== stage && <p className="now">{s.activity[stage]}</p>}
+            {open === stage && (
+              <div className="detail">
+                {st?.error && <p className="qa-error">{st.error}</p>}
+                <Body stage={stage} s={s} />
+                <div className="actions">
+                  <button disabled={busy} onClick={() => onAction({action: 'stage', stage})}>
+                    Redo this step
+                  </button>
+                  <button disabled={busy} onClick={() => onAction({action: 'resume', stage})}>
+                    Continue from here
+                  </button>
+                  {(stage === 'topic' || stage === 'research' || stage === 'plan') && (
+                    <button disabled={busy} onClick={() => onAction({action: 'stage', stage, fresh: true})}>
+                      Make a new one
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 };

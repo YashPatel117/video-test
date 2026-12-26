@@ -1,92 +1,133 @@
-import React, {useEffect, useState} from 'react';
-import {LANG_LABEL, TYPE_LABEL, type QueueInfo} from './api';
+import React, {useState} from 'react';
+import {LANG_LABEL, STEP, TYPE_LABEL, type ChannelInfo, type QueueInfo, type Stage} from './api';
 
-/** Continuous runs: the list, the repeating mix and start / stop. */
-export const QueuePage: React.FC<{q?: QueueInfo; onAction: (body: Record<string, unknown>) => Promise<void>; onOpen: (run: string) => void}> = ({q, onAction, onOpen}) => {
-  const [mix, setMix] = useState<string>();
-  const [perDay, setPerDay] = useState<string>();
-  const saved = q?.mix.map((m) => `${m.type}:${m.lang}:${m.count}`).join(',') ?? '';
-  useEffect(() => setMix(undefined), [saved]);
-  useEffect(() => setPerDay(undefined), [q?.settings.perDay]);
-  if (!q) return <div className="page muted">connecting…</div>;
-  const chip = {queued: 'idle', running: 'running', done: 'done', failed: 'failed'};
+const STATE = {queued: 'Next', running: 'Being made', done: 'Done', failed: 'Set aside'};
+
+/** Videos one after another: the list, what repeats, and start / stop. */
+export const Queue: React.FC<{q?: QueueInfo; ch?: ChannelInfo; onAction: (body: Record<string, unknown>) => Promise<void>; onOpen: (run: string) => void; onNew: () => void}> = ({q, ch, onAction, onOpen, onNew}) => {
+  const [type, setType] = useState('society');
+  const [lang, setLang] = useState('hi');
+  if (!q) return <p className="muted">Loading…</p>;
+  const saveMix = (mix: QueueInfo['mix']) => onAction({action: 'queue-mix', mix: mix.map((m) => `${m.type}:${m.lang}:${m.count}`).join(',')});
+  const change = (i: number, by: number) => saveMix(q.mix.map((m, j) => (j === i ? {...m, count: Math.min(10, m.count + by)} : m)).filter((m) => m.count > 0));
+  const add = () => {
+    const i = q.mix.findIndex((m) => m.type === type && m.lang === lang);
+    return i >= 0 ? change(i, 1) : saveMix([...q.mix, {type, lang, count: 1}]);
+  };
+  const waiting = q.items.some((i) => i.state === 'queued');
   return (
-    <div className="page">
-      <div className="card" style={{marginBottom: 16}}>
-        <h3>
-          Continuous runs
-          <span className={`chip ${q.runner ? 'running' : 'idle'}`}>{q.runner ? (q.stop ? 'stopping' : 'running') : 'stopped'}</span>
-        </h3>
-        <p className="muted">One video uses the CPU at a time; the next ones get their research, script and images meanwhile.</p>
-        {q.hold && <p className="qa-warn">Waiting: {q.hold}</p>}
+    <>
+      <header className="title">
+        <div>
+          <h1>Queue</h1>
+          <p className="muted">{q.hold ? `Waiting: ${q.hold}` : q.runner ? (q.stop ? 'Stopping' : 'Running') : 'Stopped'}</p>
+        </div>
         <div className="actions">
           {q.runner ? (
             <>
               <button disabled={Boolean(q.stop)} onClick={() => onAction({action: 'queue-stop'})}>
-                stop after current videos
+                Finish current, then stop
               </button>
-              <button className="danger" disabled={q.stop === 'now'} onClick={() => confirm('Stop the queue and the videos it is making? They continue at the next start.') && onAction({action: 'queue-stop', now: true})}>
-                ■ stop now
+              <button className="danger" disabled={q.stop === 'now'} onClick={() => confirm('Stop now? The videos continue at the next start.') && onAction({action: 'queue-stop', now: true})}>
+                Stop now
               </button>
             </>
           ) : (
-            <button className="primary" disabled={!q.mix.length && !q.items.some((i) => i.state === 'queued')} onClick={() => onAction({action: 'queue-start'})}>
-              ▶ start queue
+            <button className="primary" disabled={!q.mix.length && !waiting} onClick={() => onAction({action: 'queue-start'})}>
+              Start queue
             </button>
           )}
         </div>
-        <label className="field">
-          <span>Repeat this mix (type:language:count, or empty for none)</span>
-          <input className="text" value={mix ?? saved} placeholder="society:hi:2,history:hi:1" onChange={(e) => setMix(e.target.value)} />{' '}
-          <button disabled={mix === undefined || mix === saved} onClick={() => onAction({action: 'queue-mix', mix})}>
-            save
-          </button>
-        </label>
-        <label className="field">
-          <span>New videos per day</span>
-          <input className="text" style={{width: 80}} type="number" min={1} max={24} value={perDay ?? q.settings.perDay} onChange={(e) => setPerDay(e.target.value)} />{' '}
-          <button disabled={perDay === undefined || Number(perDay) === q.settings.perDay} onClick={() => onAction({action: 'queue-set', perDay: Number(perDay)})}>
-            save
-          </button>
-        </label>
+      </header>
+
+      <ul className="rows">
+        {q.items.map((i) => (
+          <li key={i.id} className="item">
+            <span>
+              <b>{i.title || i.topic || 'Automatic topic'}</b>
+              <small>
+                {TYPE_LABEL[i.type] ?? i.type} · {LANG_LABEL[i.lang] ?? i.lang}
+              </small>
+            </span>
+            <span className="end">
+              {i.stage ? `${STEP[i.stage as Stage]}${i.waiting ? ', waiting' : ''}` : STATE[i.state]}
+              {i.error && <small className="qa-error">{i.error}</small>}
+            </span>
+            <span className="actions">
+              {i.run && <button onClick={() => onOpen(i.run!)}>Open</button>}
+              {i.state === 'failed' && <button onClick={() => onAction({action: 'queue-retry', id: i.id})}>Try again</button>}
+              {i.state !== 'running' && <button onClick={() => onAction({action: 'queue-remove', id: i.id})}>Remove</button>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!q.items.length && (
         <p className="muted">
-          {q.waitingReview} waiting for your approval; the queue pauses at {q.settings.maxReview}.
+          Nothing in the queue. <button onClick={onNew}>Add a video</button>
         </p>
+      )}
+      {q.items.filter((i) => i.state === 'done').length > 1 && <button onClick={() => onAction({action: 'queue-clear'})}>Clear finished</button>}
+
+      <h2>Keep repeating</h2>
+      <p className="muted">When the queue is empty, these are added again.</p>
+      <ul className="rows">
+        {q.mix.map((m, i) => (
+          <li key={i} className="item">
+            <span>
+              <b>
+                {TYPE_LABEL[m.type]} · {LANG_LABEL[m.lang]}
+              </b>
+            </span>
+            <span className="stepper">
+              <button aria-label="one less" onClick={() => change(i, -1)}>
+                −
+              </button>
+              <output>{m.count}</output>
+              <button aria-label="one more" onClick={() => change(i, 1)}>
+                +
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="actions">
+        <select aria-label="content type" value={type} onChange={(e) => setType(e.target.value)}>
+          {(ch?.contentTypes ?? Object.keys(TYPE_LABEL)).map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABEL[t] ?? t}
+            </option>
+          ))}
+        </select>
+        <select aria-label="language" value={lang} onChange={(e) => setLang(e.target.value)}>
+          {(ch?.languages ?? Object.keys(LANG_LABEL)).map((l) => (
+            <option key={l} value={l}>
+              {LANG_LABEL[l] ?? l}
+            </option>
+          ))}
+        </select>
+        <button onClick={add}>Add to repeat</button>
       </div>
-      <div className="card" style={{overflowX: 'auto'}}>
-        <h3>
-          Videos
-          <span style={{flex: 1}} />
-          {q.items.some((i) => i.state === 'done') && <button onClick={() => onAction({action: 'queue-clear'})}>clear finished</button>}
-        </h3>
-        {!q.items.length && <p className="muted">The list is empty. Use “+ new run” → “add to queue”.</p>}
-        {q.items.length > 0 && (
-          <table>
-            <tbody>
-              {q.items.map((i) => (
-                <tr key={i.id}>
-                  <td>
-                    <span className={`chip ${chip[i.state]}`}>{i.state}</span>
-                  </td>
-                  <td>
-                    {TYPE_LABEL[i.type] ?? i.type} · {LANG_LABEL[i.lang] ?? i.lang}
-                    <div className="muted">{i.topic ?? 'auto topic'}</div>
-                  </td>
-                  <td>
-                    {i.stage && `${i.stage}${i.waiting ? ' — waiting for its turn' : ''}`}
-                    {i.error && <span className="qa-error">{i.error}</span>}
-                  </td>
-                  <td>
-                    {i.run && <button onClick={() => onOpen(i.run!)}>open</button>}{' '}
-                    {i.state === 'failed' && <button onClick={() => onAction({action: 'queue-retry', id: i.id})}>retry</button>}{' '}
-                    {i.state !== 'running' && <button onClick={() => onAction({action: 'queue-remove', id: i.id})}>remove</button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+
+      <h2>Limits</h2>
+      <div className="rows">
+        <div className="item">
+          <span>
+            <b>New videos a day</b>
+            <small>
+              {q.waitingReview} waiting for your approval; the queue pauses at {q.settings.maxReview}
+            </small>
+          </span>
+          <span className="stepper">
+            <button aria-label="one less" disabled={q.settings.perDay <= 1} onClick={() => onAction({action: 'queue-set', perDay: q.settings.perDay - 1})}>
+              −
+            </button>
+            <output>{q.settings.perDay}</output>
+            <button aria-label="one more" disabled={q.settings.perDay >= 24} onClick={() => onAction({action: 'queue-set', perDay: q.settings.perDay + 1})}>
+              +
+            </button>
+          </span>
+        </div>
       </div>
-    </div>
+    </>
   );
 };

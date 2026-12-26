@@ -257,7 +257,7 @@ npm run queue -- status                           # also: stop [--now], retry [i
 npm run queue -- set --per-day 2 --max-review 4   # new videos a day; pause when this many wait for approval
 
 # dashboard
-npm run dashboard                                 # http://localhost:4000 — watch agents, live render, review, history
+npm run dashboard                                 # http://localhost:4000 — Now (progress, preview, publish), Queue, Library
 
 # whole sample pipelines
 npm run render:sample            # offline placeholders

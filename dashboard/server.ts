@@ -294,7 +294,7 @@ function listRunSummaries(channelId?: string) {
       contentType: meta.contentType,
       lang: meta.lang,
       topicMode: meta.topicMode,
-      title: h?.title ?? readJson<{topic: string}>(path.join(dir, 'topic.json'))?.topic ?? meta.topicInput ?? '',
+      title: h?.title ?? titleOf(dir, meta),
       format: h?.format,
       state: st.state,
       hasThumb: exists(path.join(dir, 'out', 'thumbnail.jpg')),
@@ -431,6 +431,13 @@ type ActionBody = {
   perDay?: number;
 };
 
+/** The video's title, else its chosen story. Before research, topic.json of an auto run is only a placeholder → ''. */
+function titleOf(dir: string, meta = readRunMeta(dir)): string {
+  const plan = readJson<{long?: {title?: string}}>(path.join(dir, 'plan.json'))?.long?.title;
+  const topic = readJson<{topic: string; pickedBy: string}>(path.join(dir, 'topic.json'));
+  return plan ?? (topic && topic.pickedBy !== 'score' ? topic.topic : undefined) ?? meta.topicInput ?? '';
+}
+
 /** The continuous-run list (pipeline/queue.ts does the work; the dashboard only edits the list and starts it). */
 function queueState() {
   const q = readQueue();
@@ -441,7 +448,8 @@ function queueState() {
     waitingReview: waitingForReview(q),
     items: q.items.map((i) => {
       const st = i.state === 'running' && i.run ? statusOfRun(i.run) : undefined;
-      return {...i, stage: st?.current, waiting: st?.waiting};
+      const dir = i.run ? runDirFromKey(i.run) : undefined;
+      return {...i, title: dir && exists(dir) ? titleOf(dir) : undefined, stage: st?.current, waiting: st?.waiting};
     }),
     active: activeRuns().map((r) => r.run),
   };
@@ -455,7 +463,7 @@ function queueAction(body: ActionBody): {ok: boolean; message: string} {
       case 'queue-add': {
         const item = newItem({type: body.type as ContentType, lang: body.lang as Lang, channel: body.channel, topic: body.topic, skipUpload: body.skipUpload, autoPublish: body.autoPublish});
         editQueue((q) => void q.items.push(item));
-        return done(`added to the queue${queueRunner() ? '' : ' — press start in the Queue tab'}`);
+        return done(`added to the queue${queueRunner() ? '' : ' — press “Start queue”'}`);
       }
       case 'queue-mix': {
         const mix = parseMix(body.mix ?? '');
@@ -600,12 +608,13 @@ const json = (res: http.ServerResponse, code: number, data: unknown) => {
   res.end(JSON.stringify(data));
 };
 
-const INDEX = (css: string) => `<!doctype html>
+const INDEX = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Content Factory</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css"><style>${css ? '' : ''}</style></head>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch{}</script></head>
 <body><div id="root"></div><script type="module" src="/app.js"></script></body></html>`;
 
 const clients = new Map<http.ServerResponse, string>();
@@ -667,7 +676,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/' || p === '/index.html') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
-      return void res.end(bundle.error ? `<pre style="color:#f66;background:#111;padding:20px">${bundle.error.replace(/</g, '&lt;')}</pre>` : INDEX(bundle.css));
+      return void res.end(bundle.error ? `<pre style="color:#f66;background:#111;padding:20px">${bundle.error.replace(/</g, '&lt;')}</pre>` : INDEX);
     }
     if (p === '/app.js') {
       res.writeHead(200, {'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache'});

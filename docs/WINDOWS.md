@@ -161,7 +161,7 @@ npm run dashboard              # open http://localhost:4000 — leave this Power
 ```
 Output of the sample: `samples\out\long.mp4` and `samples\out\short-short1..3.mp4`.
 
-Then a real test run **without uploading** (from the dashboard: **+ new run** → e.g. 🏛 history · हिन्दी ·
+Then a real test run **without uploading** (from the dashboard: **New video** → e.g. History · हिन्दी ·
 auto topic · ✅ *skip upload*), or in a second PowerShell window:
 ```powershell
 npm run daily -- --type history --lang hi --skip-upload
@@ -177,14 +177,14 @@ Start the dashboard each time you want to work: open PowerShell →
 cd C:\Projects\video-test
 npm run dashboard
 ```
-- **+ new run** → content type (space / history / news / society), language (English / हिन्दी),
-  topic auto or manual, *skip upload*, *publish automatically when QA passes*.
-- **Review** tab → **⬆ upload to YouTube (private)** / **✓ approve & publish**.
-- **💬 reply to comments** → replies to all unanswered comments (History tab shows what was posted / skipped).
-- Click any robot to see its work; *retry this stage* / *run from here* fix a failed stage.
-
-- **Queue** tab → videos one after another: add them with **+ new run → add to queue**, or save a repeating mix such as
-  `society:hi:2,history:hi:1`, then **▶ start queue**. Keep the PC awake (Settings → System → Power → sleep: Never).
+- **New video** → type, language, a topic (or leave it empty for an automatic one), and what happens when it is ready.
+  **Add to queue** or **Start now**.
+- **Now** → one video: preview, its steps, and **Upload as private** / **Approve and publish**. Click a step to see its work,
+  redo it, or continue from there.
+- **Queue** → videos one after another. Choose what to keep repeating, then **Start queue**. Keep the PC awake
+  (Settings → System → Power → sleep: Never).
+- **Library** → all videos with their views; comment replies, what works on the channel, disk space.
+- **Dark / Light** at the top right.
 
 There is no automatic schedule (you start runs or the queue). Keep only ONE machine doing runs for the channel.
 
@@ -235,7 +235,7 @@ Speed tip once things work: add `RENDER_CONCURRENCY=6` (or `75%`) to `.env` for 
 | `py -3.12` not found | Reinstall Python 3.12 (step 2) and reopen PowerShell. |
 | `pip` "Read timed out" / "No matching distribution" | Slow network — run the same command again (all pip lines have retries). |
 | `claude` says "Not logged in" | Run `claude`, `/login`, then `claude -p "reply with ok"` again. |
-| `check:youtube` → `invalid_grant` | The refresh token in `.env` expired/revoked: dashboard → **🔑 reconnect YouTube** (or `npm run auth:youtube`). |
+| `check:youtube` → `invalid_grant` | The refresh token in `.env` expired/revoked: dashboard → Library → Comments → **Reconnect YouTube** (or `npm run auth:youtube`). |
 | Render very slow / PC freezes | Lower `RENDER_CONCURRENCY` (e.g. `2`) in `.env`. |
 | Wikimedia `HTTP 429` in the assets stage | Set `WIKIMEDIA_CONTACT=` (your email or website) in `.env`; the stage retries and continues anyway. |
 | Port 4000 in use | `$env:DASHBOARD_PORT=4100; npm run dashboard` → http://localhost:4100 |
